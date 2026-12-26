@@ -32,6 +32,8 @@ function getSpreadT(count: number): number[] {
   if (count === 4) return [-0.34, 0.34, -0.95, 0.95];
   if (count === 5) return [0, -0.5, 0.5, -1, 1];
   if (count === 6) return [-0.22, 0.22, -0.62, 0.62, -1, 1];
+  if (count === 7) return [0, -0.34, 0.34, -0.68, 0.68, -1, 1];
+  if (count === 8) return [-0.15, 0.15, -0.44, 0.44, -0.73, 0.73, -1, 1];
   if (count <= 1) return [0];
   return Array.from({ length: count }, (_, i) => (i / (count - 1)) * 2 - 1);
 }
@@ -79,7 +81,7 @@ export function RadialAxisStage({
   cubeSlot,
 }: RadialAxisStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const [size, setSize] = useState({ width: 1240, height: 570 });
+  const [size, setSize] = useState({ width: 1240, height: 610 });
   const [hovered, setHovered] = useState<{ axisIndex: number; side: AxisSide } | null>(null);
 
   useLayoutEffect(() => {
@@ -91,7 +93,7 @@ export function RadialAxisStage({
       if (rect.width > 0) {
         setSize({
           width: rect.width,
-          height: rect.height || 570,
+          height: rect.height || 610,
         });
       }
     };
@@ -104,13 +106,13 @@ export function RadialAxisStage({
 
   const isDesktopStar = size.width >= 760;
   const centerX = size.width / 2;
-  const centerY = isDesktopStar ? 258 : 160;
+  const centerY = isDesktopStar ? 276 : 160;
 
   const anchors = useMemo<StarAnchor[]>(() => {
     const tList = getSpreadT(axes.length);
     const cubeHalfW = Math.min(290, Math.max(166, size.width * 0.225));
-    const spanY = axes.length <= 4 ? 174 : axes.length === 5 ? 210 : 228;
-    const maxExtra = Math.min(115, Math.max(46, size.width * 0.095 - 8));
+    const spanY = axes.length <= 4 ? 174 : axes.length === 5 ? 210 : axes.length === 6 ? 228 : axes.length === 7 ? 242 : 254;
+    const maxExtra = Math.min(118, Math.max(46, size.width * 0.095 - 8));
 
     return axes.map((axis, idx) => {
       const t = tList[idx] ?? 0;
@@ -175,7 +177,7 @@ export function RadialAxisStage({
     <div ref={stageRef} className="relative w-full flex flex-col items-center">
       {isDesktopStar ? (
         <div
-          className="relative w-full h-[570px] flex items-center justify-center overflow-visible"
+          className="relative w-full h-[610px] flex items-center justify-center overflow-visible"
           aria-label="Лучи смысловых осей"
         >
           {/* Parallax instrument backdrop + SVG starburst rays */}
@@ -189,8 +191,8 @@ export function RadialAxisStage({
             <svg
               key={`rays-${generationKey}`}
               width={size.width}
-              height={570}
-              viewBox={`0 0 ${size.width} 570`}
+              height={610}
+              viewBox={`0 0 ${size.width} 610`}
               className="w-full h-full overflow-visible"
               aria-hidden="true"
             >
@@ -201,7 +203,7 @@ export function RadialAxisStage({
                   x={-40}
                   y={-40}
                   width={size.width + 80}
-                  height={650}
+                  height={690}
                 >
                   <feGaussianBlur stdDeviation="2.5" result="blur" />
                   <feMerge>
@@ -215,7 +217,7 @@ export function RadialAxisStage({
                 <circle
                   key={i}
                   cx={star.x * size.width}
-                  cy={star.y * 570}
+                  cy={star.y * 610}
                   r={star.r}
                   fill="#efede7"
                   opacity={star.o}

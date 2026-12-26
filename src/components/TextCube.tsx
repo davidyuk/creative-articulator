@@ -29,34 +29,16 @@ function mod4(n: number): number {
   return ((n % 4) + 4) % 4;
 }
 
-function baseFontSizePx(text: string, isDesktop: boolean): number {
-  const len = text.trim().length;
-  if (isDesktop) {
-    if (len <= 24) return 52;
-    if (len <= 48) return 42;
-    if (len <= 80) return 36;
-    if (len <= 130) return 30;
-    if (len <= 200) return 25;
-    if (len <= 280) return 21.5;
-    if (len <= 380) return 18.5;
-    if (len <= 520) return 16;
-    if (len <= 720) return 13.8;
-    return 12;
-  }
-  if (len <= 24) return 34;
-  if (len <= 48) return 29;
-  if (len <= 80) return 25;
-  if (len <= 130) return 21.5;
-  if (len <= 200) return 18.5;
-  if (len <= 280) return 16;
-  if (len <= 420) return 13.8;
-  if (len <= 640) return 12;
-  return 10.5;
+function computeLineHeight(fontSize: number): number {
+  if (fontSize >= 38) return 1.18;
+  if (fontSize >= 26) return 1.26;
+  if (fontSize >= 19) return 1.34;
+  return 1.4;
 }
 
 /**
- * Renders a face paragraph and shrinks font-size slightly if needed so the text
- * always fits completely inside the cube face without internal scrolling.
+ * Binary-searches the largest font size that fills the available card area
+ * without overflowing vertically or horizontally (zero internal scrolling).
  */
 function AutoFitFaceText({
   text,
@@ -75,40 +57,55 @@ function AutoFitFaceText({
 }) {
   const boxRef = useRef<HTMLDivElement | null>(null);
   const textRef = useRef<HTMLParagraphElement | null>(null);
-  const [fontSize, setFontSize] = useState(() => baseFontSizePx(text, isDesktop));
+  const [fontSize, setFontSize] = useState(() => (isPreviewNew ? 22 : isDesktop ? 28 : 20));
 
   useLayoutEffect(() => {
     const box = boxRef.current;
     const p = textRef.current;
-    const target = baseFontSizePx(text, isDesktop);
     if (!box || !p || !text) {
-      setFontSize(target);
       return;
     }
 
-    let current = target;
-    p.style.fontSize = `${current}px`;
-    const minSize = 10;
-
-    // Step down gently until the paragraph fits both vertically and horizontally
-    let guard = 0;
-    while (
-      (p.scrollHeight > box.clientHeight || p.scrollWidth > box.clientWidth) &&
-      current > minSize &&
-      guard < 60
-    ) {
-      current = Math.max(minSize, current - 0.75);
-      p.style.fontSize = `${current}px`;
-      guard += 1;
+    if (isPreviewNew) {
+      const previewSize = isDesktop ? 22 : 17;
+      p.style.fontSize = `${previewSize}px`;
+      p.style.lineHeight = '1.35';
+      setFontSize(previewSize);
+      return;
     }
 
-    setFontSize(current);
-  }, [text, isDesktop, containerWidth]);
+    const availH = box.clientHeight;
+    const availW = box.clientWidth;
+    if (availH <= 0 || availW <= 0) return;
+
+    const minSize = 10;
+    const maxSize = isDesktop ? 58 : 38;
+    let lo = minSize;
+    let hi = maxSize;
+    let best = minSize;
+
+    // 10 iterations give ~0.05px precision inside < 0.2ms
+    for (let i = 0; i < 11; i += 1) {
+      const mid = (lo + hi) / 2;
+      p.style.fontSize = `${mid}px`;
+      p.style.lineHeight = String(computeLineHeight(mid));
+      if (p.scrollHeight <= availH - 2 && p.scrollWidth <= availW) {
+        best = mid;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+
+    const finalSize = Math.floor(best * 2) / 2;
+    p.style.fontSize = `${finalSize}px`;
+    p.style.lineHeight = String(computeLineHeight(finalSize));
+    setFontSize(finalSize);
+  }, [text, isPreviewNew, isDesktop, containerWidth]);
 
   const trimmedLen = text.trim().length;
-  const shouldCenter = isPreviewNew || trimmedLen <= 140;
-  const lineHeight =
-    fontSize >= 40 ? 1.2 : fontSize >= 30 ? 1.28 : fontSize >= 22 ? 1.38 : 1.44;
+  const shouldCenter = isPreviewNew || trimmedLen <= 160;
+  const lineHeight = isPreviewNew ? 1.35 : computeLineHeight(fontSize);
 
   return (
     <div

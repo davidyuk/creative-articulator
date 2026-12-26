@@ -113,8 +113,8 @@ function buildDisplayAxes(
     if (leftChild && nodes[leftChild]) exploredSides.push('left');
     if (rightChild && nodes[rightChild]) exploredSides.push('right');
 
-    // Keep contextual axes capped so total (return + contextual) stays clean (max 6)
-    if (result.length >= 6) break;
+    // Keep contextual axes capped so total (return + contextual) stays clean (max 8)
+    if (result.length >= 8) break;
 
     result.push({
       left: axis.left,
