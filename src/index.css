@@ -1,0 +1,322 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-canvas: #0c0d10;
+    --bg-surface: #14161b;
+    --bg-face: #17191f;
+    --bg-face-active: #1b1e25;
+    --border-hairline: rgba(236, 234, 228, 0.09);
+    --border-strong: rgba(236, 234, 228, 0.18);
+    --text-primary: #efede7;
+    --text-secondary: #9c9990;
+    --text-muted: #68665f;
+    --accent-warm: #d6c39c;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+    overflow-x: hidden;
+  }
+}
+
+.font-literary {
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+}
+
+.font-numeric {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+/* Splash animation */
+@keyframes macosoftFade {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.42em;
+    transform: scale(0.985);
+  }
+  28% {
+    opacity: 0.88;
+    letter-spacing: 0.34em;
+    transform: scale(1);
+  }
+  68% {
+    opacity: 0.72;
+    letter-spacing: 0.34em;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    letter-spacing: 0.38em;
+    transform: scale(1.015);
+  }
+}
+
+.macosoft-splash-word {
+  animation: macosoftFade 960ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .macosoft-splash-word {
+    animation: none;
+    opacity: 0.82;
+    letter-spacing: 0.34em;
+    transform: none;
+  }
+}
+
+/* Manitou score pulses — subtle distinct character per column */
+@keyframes manitouPulse {
+  0% {
+    transform: translateY(0) scale(1);
+    color: var(--text-primary);
+  }
+  35% {
+    transform: translateY(-3px) scale(1.08);
+    color: #f0dfb8;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    color: var(--text-primary);
+  }
+}
+
+@keyframes manitouPulseLeft {
+  0% {
+    transform: translateY(0);
+    opacity: 0.9;
+  }
+  35% {
+    transform: translateY(-3px);
+    opacity: 1;
+    filter: brightness(1.18);
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes manitouPulseCenter {
+  0% {
+    transform: translateY(0) scale(1);
+    text-shadow: 0 0 0 rgba(232, 213, 173, 0);
+  }
+  38% {
+    transform: translateY(-3px) scale(1.1);
+    text-shadow: 0 0 18px rgba(232, 213, 173, 0.55);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    text-shadow: 0 0 0 rgba(232, 213, 173, 0);
+  }
+}
+
+@keyframes manitouPulseRight {
+  0% {
+    opacity: 0.85;
+    transform: translateY(0);
+  }
+  20% {
+    opacity: 1;
+    color: #e4eef9;
+    transform: translateY(-2px);
+  }
+  45% {
+    opacity: 0.78;
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.manitou-bump {
+  animation: manitouPulse 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.manitou-bump-left {
+  animation: manitouPulseLeft 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.manitou-bump-center {
+  animation: manitouPulseCenter 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.manitou-bump-right {
+  animation: manitouPulseRight 440ms ease-out;
+}
+
+/* Subtle custom scrollbar inside active cube face */
+.cube-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.cube-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.cube-scroll::-webkit-scrollbar-thumb {
+  background: rgba(236, 234, 228, 0.14);
+  border-radius: 999px;
+}
+.cube-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(236, 234, 228, 0.25);
+}
+
+/* Subtle ambient background glow */
+.studio-backdrop {
+  background-image:
+    radial-gradient(60% 45% at 50% 0%, rgba(214, 195, 156, 0.055), transparent 72%),
+    radial-gradient(45% 40% at 50% 100%, rgba(160, 174, 192, 0.035), transparent 70%);
+}
+
+/* 3D prism scene */
+.prism-scene {
+  perspective: 1450px;
+  perspective-origin: 50% 50%;
+}
+
+.prism-body {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.prism-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Subtle axis shimmer while generating */
+@keyframes softPulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.animate-soft-pulse {
+  animation: softPulse 1.5s ease-in-out infinite;
+}
+
+/* Radial ray unfurl from cube center */
+@keyframes rayDrawOut {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.ray-draw-out {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: rayDrawOut 540ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Staggered bloom for ray pole labels */
+@keyframes poleBloom {
+  0% {
+    opacity: 0;
+    filter: blur(2px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+.pole-bloom {
+  animation: poleBloom 460ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Active ray traveling highlight pulse */
+@keyframes rayActivePulse {
+  0%, 100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.ray-active-pulse {
+  animation: rayActivePulse 1.1s ease-in-out infinite;
+}
+
+/* Cube subtle spring arrival when scene settles in new point */
+@keyframes cubeArriveSpring {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  60% {
+    transform: scale(1.018);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.cube-arrive-spring {
+  animation: cubeArriveSpring 580ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Manitou header receiving glow */
+@keyframes manitouReceiveGlow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(214, 195, 156, 0);
+  }
+  40% {
+    box-shadow: 0 0 28px 2px rgba(214, 195, 156, 0.24);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(214, 195, 156, 0);
+  }
+}
+
+.manitou-receive-glow {
+  animation: manitouReceiveGlow 700ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manitou-bump,
+  .manitou-bump-left,
+  .manitou-bump-center,
+  .manitou-bump-right,
+  .animate-soft-pulse,
+  .ray-draw-out,
+  .pole-bloom,
+  .ray-active-pulse,
+  .cube-arrive-spring,
+  .manitou-receive-glow {
+    animation: none;
+  }
+}
