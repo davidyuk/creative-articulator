@@ -111,20 +111,46 @@ export function listWebLLMModels(): WebLLMModelOption[] {
       });
   }
 
-  // Deduplicate and return top balanced options (3B-4B + 1.5B/1.7B + compact fallback)
-  return scored.slice(0, 6);
+  // Keep all recommended tiers (4B/3B, 1.5B/1.7B, and compact 0.5B/0.6B fallbacks for Safari/mobile).
+  return scored.slice(0, 10);
 }
 
 import { checkWebGPUAvailability } from './webgpu';
 
 export { checkWebGPUAvailability };
 
+function isSafariBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  return /safari/i.test(ua) && !/chrome|crios|android|edg|opr/i.test(ua);
+}
+
+function extractWorkerErrorText(err: unknown): string {
+  if (err instanceof Error && err.message.trim()) return err.message.trim();
+  if (typeof err === 'string' && err.trim()) return err.trim();
+  return String(err ?? '');
+}
+
+function isGrammarOrFormatError(text: string): boolean {
+  return /grammar|xgrammar|response[_ ]?format|json[_ ]?object|json[_ ]?schema|invalidresponse|compile.*json|matcher/i.test(
+    text
+  );
+}
+
+function isFatalWebGPUError(text: string): boolean {
+  return /device\s*lost|out\s*of\s*memory|oom|gpudevice|gpuerror|validation\s*error|pipeline|terminated|aborted\(\)|disposed/i.test(
+    text
+  );
+}
+
 export class WebLLMProvider implements LLMProvider {
   readonly kind = 'webllm' as const;
   private engine: MLCEngineInterface | null = null;
   private worker: Worker | null = null;
   private loadedModelId: string | null = null;
-  private supportsJsonObjectFormat = true;
+  // Safari WebKit frequently hits XGrammar WASM/memory aborts with json_object constrained decoding;
+  // our parser already extracts and validates JSON robustly with a retry reminder.
+  private supportsJsonObjectFormat = !isSafariBrowser();
 
   constructor(
     private readonly requestedModelId: string,
@@ -250,7 +276,16 @@ export class WebLLMProvider implements LLMProvider {
             max_tokens: 900,
             response_format: { type: 'json_object' },
           });
-        } catch {
+        } catch (fmtErr) {
+          const fmtErrText = extractWorkerErrorText(fmtErr);
+          if (signal?.aborted) {
+            throw new DOMException(t.operationCancelled, 'AbortError');
+          }
+          // Only retry without response_format when the failure is grammar/format related.
+          // Never blindly double-call a lost/OOM WebGPU device.
+          if (isFatalWebGPUError(fmtErrText) && !isGrammarOrFormatError(fmtErrText)) {
+            throw new Error(fmtErrText || t.webllmUnavailableFallback);
+          }
           this.supportsJsonObjectFormat = false;
           response = await this.engine.chat.completions.create({
             messages,
@@ -280,6 +315,15 @@ export class WebLLMProvider implements LLMProvider {
           ? Math.round(reportedTokens)
           : Math.max(1, Math.round((systemPrompt.length + userPrompt.length + content.length) / 3.6));
       return { content, tokens };
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      if (err instanceof ParseError) throw err;
+      const msg = extractWorkerErrorText(err);
+      if (/already\s+been\s+disposed|device\s*(?:was\s*)?lost/i.test(msg)) {
+        throw new Error(`${t.webllmDeviceLostErr} (${msg})`);
+      }
+      if (err instanceof Error) throw err;
+      throw new Error(msg || t.webllmParseFailed);
     } finally {
       signal?.removeEventListener('abort', onAbort);
     }

@@ -153,12 +153,12 @@ export function RadialAxisStage({
   const sceneParallaxTransform =
     !prefersReduced && isLoading && activeRay
       ? `translate3d(${-travelVector.x * 28}px, ${-travelVector.y * 18}px, 0) scale(1.03)`
-      : 'translate3d(0, 0, 0) scale(1)';
+      : undefined;
 
   const cubeTravelTransform =
     !prefersReduced && isLoading && activeRay
       ? `translate3d(${travelVector.x * 16}px, ${travelVector.y * 10}px, 0) scale(0.975)`
-      : 'translate3d(0, 0, 0) scale(1)';
+      : undefined;
 
   const renderRayState = (axisIndex: number, side: AxisSide) => {
     const isActive =

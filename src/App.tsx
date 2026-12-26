@@ -160,6 +160,27 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message.trim()) return err.message.trim();
+  if (typeof err === 'string' && err.trim()) return err.trim();
+  if (
+    err &&
+    typeof err === 'object' &&
+    'message' in err &&
+    typeof (err as { message?: unknown }).message === 'string'
+  ) {
+    const msg = (err as { message: string }).message.trim();
+    if (msg) return msg;
+  }
+  return fallback;
+}
+
+function isFatalLocalEngineError(message: string): boolean {
+  return /device\s*lost|out\s*of\s*memory|oom|terminated|model\s*not\s*loaded|gpu.*error|context\s*lost|disposed|gpu\s*constraint/i.test(
+    message
+  );
+}
+
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
@@ -228,7 +249,7 @@ export default function App() {
   }, []);
 
   const showError = useCallback((err: unknown, fallback: string) => {
-    const msg = err instanceof Error ? err.message : fallback;
+    const msg = extractErrorMessage(err, fallback);
     setErrorMessage(msg);
     if (err instanceof ParseError) {
       setErrorRaw(err.raw);
@@ -393,7 +414,7 @@ export default function App() {
         setLocalProgress(null);
         return;
       }
-      const message = err instanceof Error ? err.message : t.errLoadModel;
+      const message = extractErrorMessage(err, t.errLoadModel);
       setLocalError(message);
       setLocalReady(false);
     } finally {
@@ -565,6 +586,10 @@ export default function App() {
       if (settings.provider === 'webllm' || settings.provider === 'chrome-ai') {
         setLocalError(msg);
         setLocalLoading(false);
+        if (isFatalLocalEngineError(msg)) {
+          disposeProvider();
+          setLocalReady(false);
+        }
       }
     } finally {
       if (requestAbortRef.current === controller) {
@@ -572,7 +597,7 @@ export default function App() {
       }
       setIsLoadingFace(false);
     }
-  }, [clearError, currentNode, getOrCreateProvider, isBusy, localReady, nodes, score, seedAnchor, settings, showError, showNotice, t.errVariant]);
+  }, [clearError, currentNode, disposeProvider, getOrCreateProvider, isBusy, localReady, nodes, score, seedAnchor, settings, showError, showNotice, t.errVariant]);
 
   // Direct jump via dot indicator
   const handleSelectFace = useCallback(
@@ -727,6 +752,10 @@ export default function App() {
         if (settings.provider === 'webllm' || settings.provider === 'chrome-ai') {
           setLocalError(msg);
           setLocalLoading(false);
+          if (isFatalLocalEngineError(msg)) {
+            disposeProvider();
+            setLocalReady(false);
+          }
         }
       } finally {
         if (requestAbortRef.current === controller) {
@@ -739,6 +768,7 @@ export default function App() {
     [
       clearError,
       currentNode,
+      disposeProvider,
       getOrCreateProvider,
       handleJumpToNode,
       isBusy,

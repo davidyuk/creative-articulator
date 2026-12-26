@@ -176,6 +176,7 @@ export interface Messages {
   webllmNotLoadedErr: string;
   webllmEmptyResponse: string;
   webllmParseFailed: string;
+  webllmDeviceLostErr: string;
   openaiConnected: (model: string) => string;
   openaiServerHttp: (status: number, snippet: string) => string;
   openaiCorsHintShort: string;
@@ -362,6 +363,8 @@ export const MESSAGES: Record<Locale, Messages> = {
     webllmNotLoadedErr: 'Локальная модель WebLLM ещё не загружена.',
     webllmEmptyResponse: 'Пустой ответ от WebLLM',
     webllmParseFailed: 'Не удалось разобрать ответ WebLLM',
+    webllmDeviceLostErr:
+      'WebGPU-устройство было потеряно (ограничение памяти или GPU в этом браузере). Попробуйте модель поменьше (например, Qwen2.5-0.5B), откройте в Chrome/Edge либо переключитесь на Муляж / API.',
     openaiConnected: (model) => `Подключено к ${model}`,
     openaiServerHttp: (status, snippet) => `Сервер ответил HTTP ${status}${snippet ? `: ${snippet}` : ''}`,
     openaiCorsHintShort: 'Ollama: OLLAMA_ORIGINS=* ollama serve · llama-server: проверьте CORS',
@@ -536,6 +539,8 @@ export const MESSAGES: Record<Locale, Messages> = {
     webllmNotLoadedErr: 'Local WebLLM model is not loaded yet.',
     webllmEmptyResponse: 'Empty response from WebLLM',
     webllmParseFailed: 'Failed to parse WebLLM response',
+    webllmDeviceLostErr:
+      'WebGPU device was lost (memory or GPU constraint in this browser). Try a smaller model (e.g. Qwen2.5-0.5B), switch to Chrome/Edge, or use Dummy / API mode.',
     openaiConnected: (model) => `Connected to ${model}`,
     openaiServerHttp: (status, snippet) => `Server responded HTTP ${status}${snippet ? `: ${snippet}` : ''}`,
     openaiCorsHintShort: 'Ollama: OLLAMA_ORIGINS=* ollama serve · llama-server: check CORS settings',
