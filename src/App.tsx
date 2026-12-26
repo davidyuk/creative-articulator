@@ -730,6 +730,7 @@ export default function App() {
     setNodes({});
     setCurrentNodeId(null);
     setSeedAnchor('');
+    setSeedDraft('');
     setCubeStep(0);
     setScore(INITIAL_SCORE);
     setLastDurationMs(0);
@@ -818,7 +819,7 @@ export default function App() {
         provider={settings.provider}
         onOpenSettings={() => setSettingsOpen(true)}
         showResetBrand={Boolean(currentNode)}
-        onBrandClick={currentNode ? handleReset : undefined}
+        onBrandClick={handleReset}
         targetRef={manitouTargetRef}
         receiving={manitouReceiving}
         historyCount={totalNodes}

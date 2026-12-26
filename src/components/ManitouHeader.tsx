@@ -352,16 +352,21 @@ export function ManitouHeader({
 }: ManitouHeaderProps) {
   return (
     <header className="relative w-full px-4 sm:px-8 pt-3.5 pb-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-2.5 gap-x-3 border-b border-white/[0.06]">
-      <button
-        type="button"
-        onClick={onBrandClick}
-        className={`text-[11px] sm:text-xs tracking-[0.14em] text-[#9c9990] transition-colors shrink-0 ${
-          showResetBrand ? 'hover:text-[#efede7] cursor-pointer' : 'cursor-default'
+      <a
+        href="#/"
+        onClick={(e) => {
+          e.preventDefault();
+          onBrandClick?.();
+        }}
+        title="На начало"
+        className={`font-literary text-base sm:text-lg tracking-[0.04em] transition-colors shrink-0 ${
+          showResetBrand
+            ? 'text-[#dcd8ce] hover:text-[#f6e8c8]'
+            : 'text-[#e5e1d7] hover:text-[#f6e8c8]'
         }`}
-        aria-label="Креативный доводчик"
       >
         Креативный доводчик
-      </button>
+      </a>
 
       {/* Three distinct minimalist instruments: latency (ms), Manitou score, tokens */}
       <div
