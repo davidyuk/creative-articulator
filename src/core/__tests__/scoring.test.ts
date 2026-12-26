@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  computeLocalScores,
+  computeLocalScore,
   computeManitouBoost,
   distanceFromSeed,
   lexicalDensity,
-  resolveScores,
+  resolveScore,
 } from '../scoring';
 
 describe('scoring', () => {
@@ -24,45 +24,39 @@ describe('scoring', () => {
     expect(partial).toBeLessThan(1);
   });
 
-  it('computeLocalScores grows with steps and stays positive integers', () => {
-    const s0 = computeLocalScores(
+  it('computeLocalScore grows with steps and stays a positive integer', () => {
+    const s0 = computeLocalScore(
       'мы все устали притворяться',
       ['Люди устали носить маски и всё чаще ищут простого разговора.'],
       0
     );
-    const s1 = computeLocalScores(
+    const s1 = computeLocalScore(
       'мы все устали притворяться',
       ['Притворство выматывает сильнее работы — иногда хочется просто выдохнуть рядом с живым человеком.'],
       1,
       s0
     );
-    expect(s1[0]).toBeGreaterThan(s0[0]);
-    expect(s1[1]).toBeGreaterThan(s0[1]);
-    expect(s1[2]).toBeGreaterThan(s0[2]);
-    for (const v of [...s0, ...s1]) {
-      expect(Number.isInteger(v)).toBe(true);
-      expect(v).toBeGreaterThan(0);
-    }
+    expect(s1).toBeGreaterThan(s0);
+    expect(Number.isInteger(s0)).toBe(true);
+    expect(Number.isInteger(s1)).toBe(true);
+    expect(s0).toBeGreaterThan(0);
   });
 
-  it('resolveScores blends LLM scores with local calculation and falls back when absent', () => {
-    const localOnly = resolveScores(undefined, 'зародыш мысли', ['Готовая сентенция.'], 0);
-    expect(localOnly).toHaveLength(3);
+  it('resolveScore blends LLM score with local calculation and falls back when absent', () => {
+    const localOnly = resolveScore(undefined, 'зародыш мысли', ['Готовая сентенция.'], 0);
+    expect(localOnly).toBeGreaterThan(0);
 
-    const blended = resolveScores([200, 300, 150], 'зародыш мысли', ['Готовая сентенция.'], 0);
-    expect(blended[0]).toBeGreaterThan(localOnly[0]);
-    expect(blended[1]).toBeGreaterThan(localOnly[1]);
+    const blended = resolveScore(300, 'зародыш мысли', ['Готовая сентенция.'], 0);
+    expect(blended).toBeGreaterThan(localOnly);
   });
 
-  it('computeManitouBoost noticeably increases all three columns', () => {
-    const before: [number, number, number] = [40, 55, 28];
+  it('computeManitouBoost noticeably increases score', () => {
+    const before = 55;
     const after = computeManitouBoost(
       before,
       'хочу тепла',
       'Нежность не просит доказательств — она просто зажигает свет в пустой комнате.'
     );
-    expect(after[0]).toBeGreaterThan(before[0] + 20);
-    expect(after[1]).toBeGreaterThan(before[1] + 25);
-    expect(after[2]).toBeGreaterThan(before[2] + 15);
+    expect(after).toBeGreaterThan(before + 30);
   });
 });

@@ -1,5 +1,3 @@
-import type { ManitouScores } from './types';
-
 function tokenizeWords(text: string): string[] {
   const matches = text.toLowerCase().match(/[\p{L}\p{N}]+/gu);
   return matches ?? [];
@@ -13,7 +11,6 @@ export function lexicalDensity(text: string): number {
   if (words.length === 0) return 0;
   const unique = new Set(words);
   const ratio = unique.size / words.length;
-  // Slightly favor crisp phrases with non-trivial vocabulary length
   const avgLen = words.reduce((acc, w) => acc + Math.min(w.length, 10), 0) / words.length;
   const lengthBonus = Math.min(1, avgLen / 7.5);
   return Math.min(1, ratio * 0.72 + lengthBonus * 0.28);
@@ -43,16 +40,16 @@ function clampScore(value: number): number {
 }
 
 /**
- * Deterministic local calculation of the 3 numeric Manitou columns.
- * Used as fallback when LLM omits/breaks `scores`, and blended gently with LLM output
- * so numbers stay monotonic-feeling and grounded in lexical quality and transformation depth.
+ * Deterministic local calculation of the single numeric Manitou score.
+ * Used as fallback when LLM omits/breaks `score`, and blended softly with LLM output
+ * so the counter stays grounded in lexical quality and transformation depth.
  */
-export function computeLocalScores(
+export function computeLocalScore(
   seedText: string,
   faces: string[],
   stepIndex: number,
-  previousScores?: ManitouScores
-): ManitouScores {
+  previousScore = 0
+): number {
   const combined = faces.join(' ');
   const avgDensity = lexicalDensity(combined);
   const avgDist =
@@ -64,67 +61,53 @@ export function computeLocalScores(
       ? faces.reduce((sum, f) => sum + f.trim().length, 0) / faces.length
       : 0;
 
-  // Sweet spot around 90–220 characters for aphoristic sentence polish
   const rhythmFactor =
-    avgLen === 0 ? 0 : Math.max(0.25, 1 - Math.abs(avgLen - 135) / 260);
+    avgLen === 0 ? 0 : Math.max(0.25, 1 - Math.abs(avgLen - 180) / 360);
   const punctuationVariety = new Set(combined.match(/[—–,:;?!.…]/g) ?? []).size;
 
-  const base0 = (previousScores?.[0] ?? 0) + Math.round(14 + avgDensity * 28 + stepIndex * 7);
-  const base1 =
-    (previousScores?.[1] ?? 0) + Math.round(12 + avgDist * 34 + rhythmFactor * 19 + stepIndex * 9);
-  const base2 =
-    (previousScores?.[2] ?? 0) +
-    Math.round(9 + punctuationVariety * 4 + avgDensity * 16 + avgDist * 14 + stepIndex * 5);
+  const delta = Math.round(
+    14 +
+      avgDensity * 26 +
+      avgDist * 30 +
+      rhythmFactor * 14 +
+      punctuationVariety * 2 +
+      stepIndex * 6
+  );
 
-  return [clampScore(base0), clampScore(base1), clampScore(base2)];
+  return clampScore(previousScore + delta);
 }
 
 /**
- * Combines optional LLM-provided scores with deterministic local fallback.
- * If LLM sends valid integers, we blend them upward relative to previous state so
- * scores reflect the model's judgment without jumping erratically to 0 or shrinking on progress.
+ * Combines optional LLM-provided integer `score` with deterministic local fallback.
  */
-export function resolveScores(
-  llmScores: ManitouScores | undefined,
+export function resolveScore(
+  llmScore: number | undefined,
   seedText: string,
   faces: string[],
   stepIndex: number,
-  previousScores?: ManitouScores
-): ManitouScores {
-  const local = computeLocalScores(seedText, faces, stepIndex, previousScores);
-  if (!llmScores) return local;
+  previousScore?: number
+): number {
+  const local = computeLocalScore(seedText, faces, stepIndex, previousScore ?? 0);
+  if (llmScore === undefined) return local;
 
-  const out: ManitouScores = [local[0], local[1], local[2]];
-  for (let i = 0; i < 3; i += 1) {
-    const candidate = clampScore(llmScores[i]);
-    if (previousScores) {
-      // Nudge forward softly using LLM signal while preventing abrupt drops below local floor
-      const blended = Math.round(local[i] * 0.6 + Math.max(previousScores[i] + 5, candidate) * 0.4);
-      out[i] = clampScore(blended);
-    } else {
-      out[i] = clampScore(Math.round(local[i] * 0.45 + candidate * 0.55));
-    }
+  const candidate = clampScore(llmScore);
+  if (previousScore !== undefined) {
+    const blended = Math.round(local * 0.6 + Math.max(previousScore + 5, candidate) * 0.4);
+    return clampScore(blended);
   }
-  return out;
+  return clampScore(Math.round(local * 0.45 + candidate * 0.55));
 }
 
 /**
- * Boost applied when the user clicks «В маниту».
- * Scales with lexical density and transformation distance of the copied face.
+ * Boost applied when the user clicks «В маниту» for a previously uncredited face.
  */
 export function computeManitouBoost(
-  current: ManitouScores,
+  current: number,
   seedText: string,
   copiedFace: string
-): ManitouScores {
+): number {
   const density = lexicalDensity(copiedFace);
   const dist = distanceFromSeed(seedText, copiedFace);
-  const boost0 = Math.round(28 + density * 44);
-  const boost1 = Math.round(35 + dist * 58);
-  const boost2 = Math.round(19 + (density + dist) * 32);
-  return [
-    clampScore(current[0] + boost0),
-    clampScore(current[1] + boost1),
-    clampScore(current[2] + boost2),
-  ];
+  const boost = Math.round(35 + density * 45 + dist * 48);
+  return clampScore(current + boost);
 }

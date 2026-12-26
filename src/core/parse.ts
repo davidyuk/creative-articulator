@@ -6,7 +6,7 @@ import {
   MAX_FACE_LENGTH,
   MIN_AXES_COUNT,
 } from './constants';
-import type { Axis, ManitouScores } from './types';
+import type { Axis } from './types';
 
 export class ParseError extends Error {
   constructor(message: string, public readonly raw: string) {
@@ -22,15 +22,15 @@ const RawAxisSchema = z.object({
 
 const LoosePayloadSchema = z.object({
   face: z.unknown().optional(),
-  faces: z.array(z.unknown()).optional(), // tolerant fallback if a model emits an array
+  faces: z.array(z.unknown()).optional(),
   nextAxes: z.array(z.unknown()).optional(),
   axes: z.array(z.unknown()).optional(),
-  scores: z.array(z.unknown()).optional(),
+  score: z.unknown().optional(),
 });
 
 export interface ParsedFacePayload {
   face: string;
-  scores?: ManitouScores;
+  score?: number;
   normalized: boolean;
   note?: string;
 }
@@ -38,7 +38,7 @@ export interface ParsedFacePayload {
 export interface ParsedShiftPayload {
   face: string;
   nextAxes: Axis[];
-  scores?: ManitouScores;
+  score?: number;
   normalized: boolean;
   note?: string;
 }
@@ -92,7 +92,7 @@ function cleanFaceText(value: unknown): string {
       sliced.lastIndexOf('?'),
       sliced.lastIndexOf('…')
     );
-    text = lastStop > 80 ? sliced.slice(0, lastStop + 1).trim() : `${sliced.trimEnd()}…`;
+    text = lastStop > 120 ? sliced.slice(0, lastStop + 1).trim() : `${sliced.trimEnd()}…`;
   }
   return text;
 }
@@ -205,15 +205,10 @@ function normalizeAxes(
   return { axes: valid, normalized, note };
 }
 
-function normalizeScores(rawScores: unknown[] | undefined): ManitouScores | undefined {
-  if (!Array.isArray(rawScores) || rawScores.length < 3) return undefined;
-  const nums: number[] = [];
-  for (let i = 0; i < 3; i += 1) {
-    const val = Number(rawScores[i]);
-    if (!Number.isFinite(val)) return undefined;
-    nums.push(Math.max(1, Math.round(val)));
-  }
-  return [nums[0], nums[1], nums[2]];
+function normalizeScore(rawScore: unknown): number | undefined {
+  if (rawScore === undefined || rawScore === null) return undefined;
+  const val = Number(rawScore);
+  return Number.isFinite(val) ? Math.max(1, Math.round(val)) : undefined;
 }
 
 export function parseInitResponse(raw: string): ParsedFacePayload {
@@ -225,11 +220,11 @@ export function parseInitResponse(raw: string): ParsedFacePayload {
   }
 
   const faceRes = extractBestFace(safe.data, raw);
-  const scores = normalizeScores(safe.data.scores);
+  const score = normalizeScore(safe.data.score);
 
   return {
     face: faceRes.face,
-    scores,
+    score,
     normalized: faceRes.normalized,
     note: faceRes.note,
   };
@@ -244,11 +239,11 @@ export function parseVariantResponse(raw: string, existingFaces: string[]): Pars
   }
 
   const faceRes = extractBestFace(safe.data, raw, existingFaces);
-  const scores = normalizeScores(safe.data.scores);
+  const score = normalizeScore(safe.data.score);
 
   return {
     face: faceRes.face,
-    scores,
+    score,
     normalized: faceRes.normalized,
     note: faceRes.note,
   };
@@ -265,14 +260,14 @@ export function parseShiftResponse(raw: string, excludedAxis?: Axis): ParsedShif
   const faceRes = extractBestFace(safe.data, raw);
   const axesSource = safe.data.nextAxes ?? safe.data.axes;
   const axesRes = normalizeAxes(axesSource, excludedAxis);
-  const scores = normalizeScores(safe.data.scores);
+  const score = normalizeScore(safe.data.score);
 
   const notes = [faceRes.note, axesRes.note].filter(Boolean).join(' ');
 
   return {
     face: faceRes.face,
     nextAxes: axesRes.axes,
-    scores,
+    score,
     normalized: faceRes.normalized || axesRes.normalized,
     note: notes || undefined,
   };

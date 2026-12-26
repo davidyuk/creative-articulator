@@ -7,7 +7,7 @@ import { SeedInput } from './components/SeedInput';
 import { SettingsModal } from './components/SettingsModal';
 import { SplashScreen } from './components/SplashScreen';
 import { TextCube } from './components/TextCube';
-import { INITIAL_AXES, INITIAL_SCORES, MAX_FACES_PER_NODE } from './core/constants';
+import { INITIAL_AXES, INITIAL_SCORE, MAX_FACES_PER_NODE } from './core/constants';
 import { ParseError } from './core/parse';
 import { computeManitouBoost } from './core/scoring';
 import {
@@ -22,7 +22,7 @@ import type {
   AxisSide,
   InitProgress,
   LLMProvider,
-  ManitouScores,
+  PoleHistoryStep,
   ProviderAvailability,
   TrajectoryNode,
 } from './core/types';
@@ -47,6 +47,19 @@ function getAncestors(
     guard += 1;
   }
   return path;
+}
+
+function buildPoleHistory(ancestors: TrajectoryNode[]): PoleHistoryStep[] {
+  const steps: PoleHistoryStep[] = [];
+  for (const node of ancestors) {
+    if (node.incomingPole) {
+      steps.push({
+        pole: node.incomingPole,
+        axis: node.incomingAxis ?? undefined,
+      });
+    }
+  }
+  return steps;
 }
 
 /**
@@ -149,7 +162,7 @@ export default function App() {
   const [nodes, setNodes] = useState<Record<string, TrajectoryNode>>({});
   const [currentNodeId, setCurrentNodeId] = useState<string | null>(null);
   const [cubeStep, setCubeStep] = useState(0);
-  const [scores, setScores] = useState<ManitouScores>(INITIAL_SCORES);
+  const [score, setScore] = useState<number>(INITIAL_SCORE);
   const [boostSignal, setBoostSignal] = useState(0);
 
   // Request & UI animation state
@@ -402,7 +415,7 @@ export default function App() {
     setErrorMessage(null);
 
     const id = makeNodeId();
-    const initialScores: ManitouScores = [0, 0, 0];
+    const initialScore = INITIAL_SCORE;
     const rootNode: TrajectoryNode = {
       id,
       parentId: null,
@@ -414,7 +427,7 @@ export default function App() {
       activeFace: 0,
       axes: INITIAL_AXES.map((a) => ({ ...a })),
       childrenByPole: {},
-      scores: initialScores,
+      score: initialScore,
       createdAt: Date.now(),
     };
 
@@ -422,7 +435,7 @@ export default function App() {
     setNodes({ [id]: rootNode });
     setCurrentNodeId(id);
     setCubeStep(0);
-    setScores(initialScores);
+    setScore(initialScore);
     setGenerationKey(1);
     setActiveRay(null);
   }, [makeNodeId, seedDraft]);
@@ -488,13 +501,14 @@ export default function App() {
         setLocalReady(true);
         setLocalLoading(false);
       }
+      const poleHistory = buildPoleHistory(ancestors);
       const result = await provider.generateNextFace(
         {
           seedText: seedAnchor,
           existingFaces: currentNode.faces,
-          nodePole: currentNode.incomingPole,
+          poleHistory,
           stepIndex: Math.max(0, ancestors.length - 1),
-          currentScores: scores,
+          currentScore: score,
         },
         controller.signal
       );
@@ -515,11 +529,11 @@ export default function App() {
             ...target,
             faces: nextFaces,
             activeFace: nextFaces.length - 1,
-            scores: result.scores,
+            score: result.score,
           },
         };
       });
-      setScores(result.scores);
+      setScore(result.score);
       setCubeStep((s) => s + 1);
       if (result.warning) showNotice(result.warning, 3200);
     } catch (err) {
@@ -535,7 +549,7 @@ export default function App() {
       }
       setIsLoadingFace(false);
     }
-  }, [clearError, currentNode, getOrCreateProvider, isBusy, localReady, nodes, scores, seedAnchor, settings, showError, showNotice]);
+  }, [clearError, currentNode, getOrCreateProvider, isBusy, localReady, nodes, score, seedAnchor, settings, showError, showNotice]);
 
   // Direct jump via dot indicator
   const handleSelectFace = useCallback(
@@ -562,7 +576,7 @@ export default function App() {
       handleCancelRequest();
       clearError();
       setCurrentNodeId(targetNodeId);
-      setScores(target.scores);
+      setScore(target.score);
       setCubeStep((s) => s + 1);
       setGenerationKey((k) => k + 1);
     },
@@ -602,10 +616,7 @@ export default function App() {
 
       const parentId = currentNode.id;
       const ancestors = getAncestors(nodes, parentId);
-      const recentPoles = ancestors
-        .map((n) => n.incomingPole)
-        .filter((p): p is string => Boolean(p))
-        .slice(-3);
+      const poleHistory = buildPoleHistory(ancestors);
       const currentText = currentNode.faces[currentNode.activeFace] ?? currentNode.faces[0];
       const returnPole = side === 'left' ? axis.right : axis.left;
       const reqStartedAt = performance.now();
@@ -626,9 +637,9 @@ export default function App() {
             chosenAxis: { left: axis.left, right: axis.right },
             chosenSide: side,
             chosenPole: pole,
-            recentPoles,
+            poleHistory,
             stepIndex: Math.max(0, ancestors.length - 1),
-            currentScores: scores,
+            currentScore: score,
           },
           controller.signal
         );
@@ -651,7 +662,7 @@ export default function App() {
           activeFace: 0,
           axes: result.nextAxes,
           childrenByPole: {},
-          scores: result.scores,
+          score: result.score,
           createdAt: Date.now(),
         };
 
@@ -671,7 +682,7 @@ export default function App() {
           };
         });
         setCurrentNodeId(newNodeId);
-        setScores(result.scores);
+        setScore(result.score);
         setCubeStep((s) => s + 1);
         setGenerationKey((k) => k + 1);
         setActiveRay(null);
@@ -700,7 +711,7 @@ export default function App() {
       localReady,
       makeNodeId,
       nodes,
-      scores,
+      score,
       seedAnchor,
       settings,
       showError,
@@ -720,7 +731,7 @@ export default function App() {
     setCurrentNodeId(null);
     setSeedAnchor('');
     setCubeStep(0);
-    setScores(INITIAL_SCORES);
+    setScore(INITIAL_SCORE);
     setLastDurationMs(0);
     setLastTokens(0);
     setGenerationKey(0);
@@ -765,7 +776,7 @@ export default function App() {
     }
 
     const boostDelay = fromRect && toRect && !prefersReduced ? 360 : 0;
-    const boosted = computeManitouBoost(scores, seedAnchor, text);
+    const boosted = computeManitouBoost(score, seedAnchor, text);
     const nodeId = currentNode.id;
 
     setNodes((prev) => {
@@ -773,19 +784,19 @@ export default function App() {
       if (!target) return prev;
       return {
         ...prev,
-        [nodeId]: { ...target, scores: boosted },
+        [nodeId]: { ...target, score: boosted },
       };
     });
 
     window.setTimeout(() => {
-      setScores(boosted);
+      setScore(boosted);
       setBoostSignal((n) => n + 1);
       setManitouReceiving(true);
       window.setTimeout(() => setManitouReceiving(false), 720);
     }, boostDelay);
 
     showNotice(ok ? 'Скопировано в буфер и отправлено в маниту.' : 'Начислено в маниту (буфер недоступен).');
-  }, [currentNode, scores, seedAnchor, showNotice]);
+  }, [currentNode, score, seedAnchor, showNotice]);
 
   const webllmUnavailable =
     settings.provider === 'webllm' && gpuAvailability !== null && !gpuAvailability.available;
@@ -800,7 +811,7 @@ export default function App() {
       {showSplash ? <SplashScreen onDone={() => setShowSplash(false)} /> : null}
 
       <ManitouHeader
-        scores={scores}
+        score={score}
         lastDurationMs={lastDurationMs}
         lastTokens={lastTokens}
         boostSignal={boostSignal}

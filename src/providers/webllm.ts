@@ -18,7 +18,7 @@ import {
   RETRY_JSON_REMINDER,
   SYSTEM_PROMPT,
 } from '../core/prompt';
-import { resolveScores } from '../core/scoring';
+import { resolveScore } from '../core/scoring';
 import type {
   GenerateInitialResult,
   GenerateNextFaceParams,
@@ -239,7 +239,7 @@ export class WebLLMProvider implements LLMProvider {
           response = await this.engine.chat.completions.create({
             messages,
             temperature: 0.8,
-            max_tokens: 700,
+            max_tokens: 900,
             response_format: { type: 'json_object' },
           });
         } catch {
@@ -247,14 +247,14 @@ export class WebLLMProvider implements LLMProvider {
           response = await this.engine.chat.completions.create({
             messages,
             temperature: 0.8,
-            max_tokens: 700,
+            max_tokens: 900,
           });
         }
       } else {
         response = await this.engine.chat.completions.create({
           messages,
           temperature: 0.8,
-          max_tokens: 700,
+          max_tokens: 900,
         });
       }
 
@@ -288,11 +288,11 @@ export class WebLLMProvider implements LLMProvider {
       );
       try {
         const parsed = parseInitResponse(raw);
-        const scores = resolveScores(parsed.scores, seedText, [parsed.face], 0);
+        const score = resolveScore(parsed.score, seedText, [parsed.face], 0);
         return {
           face: parsed.face,
           axes: INITIAL_AXES.map((a) => ({ ...a })),
-          scores,
+          score,
           tokens,
           warning: parsed.note,
         };
@@ -321,16 +321,16 @@ export class WebLLMProvider implements LLMProvider {
       );
       try {
         const parsed = parseVariantResponse(raw, params.existingFaces);
-        const scores = resolveScores(
-          parsed.scores,
+        const score = resolveScore(
+          parsed.score,
           params.seedText,
           [...params.existingFaces, parsed.face],
           params.stepIndex,
-          params.currentScores
+          params.currentScore
         );
         return {
           face: parsed.face,
-          scores,
+          score,
           tokens,
           warning: parsed.note,
         };
@@ -356,17 +356,17 @@ export class WebLLMProvider implements LLMProvider {
       );
       try {
         const parsed = parseShiftResponse(raw, params.chosenAxis);
-        const scores = resolveScores(
-          parsed.scores,
+        const score = resolveScore(
+          parsed.score,
           params.seedText,
           [parsed.face],
           params.stepIndex + 1,
-          params.currentScores
+          params.currentScore
         );
         return {
           face: parsed.face,
           nextAxes: parsed.nextAxes,
-          scores,
+          score,
           tokens,
           warning: parsed.note,
         };

@@ -9,8 +9,8 @@ import {
 
 describe('extractJsonSubstring', () => {
   it('strips markdown code fences and surrounding prose', () => {
-    const raw = 'Вот результат:\n```json\n{"face":"Чистая мысль.","scores":[10,20,30]}\n```\nГотово!';
-    expect(extractJsonSubstring(raw)).toBe('{"face":"Чистая мысль.","scores":[10,20,30]}');
+    const raw = 'Вот результат:\n```json\n{"face":"Чистая мысль.","score":42}\n```\nГотово!';
+    expect(extractJsonSubstring(raw)).toBe('{"face":"Чистая мысль.","score":42}');
   });
 
   it('strips <think> reasoning blocks emitted by small reasoning models', () => {
@@ -24,39 +24,40 @@ describe('extractJsonSubstring', () => {
 });
 
 describe('parseInitResponse', () => {
-  it('parses a clean single-face init JSON payload', () => {
+  it('parses a clean single-face init JSON payload with integer score', () => {
     const raw = JSON.stringify({
       face: 'Мы ищем тепло там, где привыкли видеть расчёт.',
-      scores: [42, 61, 35],
+      score: 61,
     });
     const res = parseInitResponse(raw);
     expect(res.face).toBe('Мы ищем тепло там, где привыкли видеть расчёт.');
-    expect(res.scores).toEqual([42, 61, 35]);
+    expect(res.score).toBe(61);
     expect(res.normalized).toBe(false);
   });
 
-  it('falls back to faces array if model ignores single face field', () => {
+  it('falls back to faces array when model emits an array instead of face', () => {
     const raw = JSON.stringify({
       faces: ['1. Первая законченная мысль.', 'Вторая мысль.'],
-      scores: [12, 24, 36],
+      score: 24,
     });
     const res = parseInitResponse(raw);
     expect(res.face).toBe('Первая законченная мысль.');
+    expect(res.score).toBe(24);
     expect(res.normalized).toBe(true);
   });
 
-  it('handles trailing commas and invalid scores gracefully', () => {
+  it('handles trailing commas and invalid score gracefully', () => {
     const raw = `{
       "face": "Иногда молчание точнее любого спора.",
-      "scores": ["oops", 2],
+      "score": "oops",
     }`;
     const res = parseInitResponse(raw);
     expect(res.face).toBe('Иногда молчание точнее любого спора.');
-    expect(res.scores).toBeUndefined();
+    expect(res.score).toBeUndefined();
   });
 
   it('throws ParseError when face/faces is empty or missing', () => {
-    expect(() => parseInitResponse('{"scores":[1,2,3]}')).toThrow(ParseError);
+    expect(() => parseInitResponse('{"score":12}')).toThrow(ParseError);
     expect(() => parseInitResponse('{"face":""}')).toThrow(ParseError);
     expect(() => parseInitResponse('{"faces":[]}')).toThrow(ParseError);
   });
@@ -95,14 +96,14 @@ describe('parseShiftResponse', () => {
         { left: 'теплее', right: 'отстранённей' },
         { left: 'живее', right: 'торжественней' },
       ],
-      scores: [108, 134, 79],
+      score: 134,
     });
 
     const res = parseShiftResponse(raw, { left: 'добрее', right: 'злее' });
     expect(res.face).toBe('Светлее всего становится после простого признания.');
     expect(res.nextAxes).toHaveLength(4);
     expect(res.nextAxes.some((a) => a.left === 'добрее' || a.right === 'добрее')).toBe(false);
-    expect(res.scores).toEqual([108, 134, 79]);
+    expect(res.score).toBe(134);
   });
 
   it('tops up nextAxes from fallback pool without duplicates when fewer than 4 are returned', () => {

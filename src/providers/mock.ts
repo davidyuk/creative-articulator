@@ -1,5 +1,6 @@
 import { INITIAL_AXES } from '../core/constants';
-import { computeLocalScores } from '../core/scoring';
+import { simplifyPolePath } from '../core/poles';
+import { computeLocalScore } from '../core/scoring';
 import type {
   Axis,
   GenerateInitialResult,
@@ -311,12 +312,12 @@ export class MockProvider implements LLMProvider {
   async generateInitial(seedText: string, signal?: AbortSignal): Promise<GenerateInitialResult> {
     await sleepWithAbort(260, signal);
     const face = buildVariantPool('init', seedText, null)[0];
-    const scores = computeLocalScores(seedText, [face], 0);
+    const score = computeLocalScore(seedText, [face], 0);
     const tokens = Math.max(1, Math.round((seedText.length + face.length) / 3.6));
     return {
       face,
       axes: INITIAL_AXES.map((a) => ({ ...a })),
-      scores,
+      score,
       tokens,
     };
   }
@@ -326,20 +327,22 @@ export class MockProvider implements LLMProvider {
     signal?: AbortSignal
   ): Promise<GenerateNextFaceResult> {
     await sleepWithAbort(240, signal);
-    const tone = params.nodePole ? classifyPole(params.nodePole) : 'init';
-    const pool = buildVariantPool(tone, params.seedText, params.nodePole);
+    const activePoles = simplifyPolePath(params.poleHistory);
+    const latestPole = activePoles[activePoles.length - 1] ?? null;
+    const tone = latestPole ? classifyPole(latestPole) : 'init';
+    const pool = buildVariantPool(tone, params.seedText, latestPole);
     const face = pickUnused(pool, params.existingFaces);
-    const scores = computeLocalScores(
+    const score = computeLocalScore(
       params.seedText,
       [...params.existingFaces, face],
       params.stepIndex,
-      params.currentScores
+      params.currentScore
     );
     const tokens = Math.max(
       1,
       Math.round((params.seedText.length + params.existingFaces.join(' ').length + face.length) / 3.6)
     );
-    return { face, scores, tokens };
+    return { face, score, tokens };
   }
 
   async shiftAxis(params: ShiftAxisParams, signal?: AbortSignal): Promise<ShiftAxisResult> {
@@ -347,17 +350,17 @@ export class MockProvider implements LLMProvider {
     const tone = classifyPole(params.chosenPole);
     const face = buildVariantPool(tone, params.seedText, params.chosenPole)[0];
     const nextAxes = pickNextAxes(params.stepIndex, params.chosenAxis);
-    const scores = computeLocalScores(
+    const score = computeLocalScore(
       params.seedText,
       [face],
       params.stepIndex + 1,
-      params.currentScores
+      params.currentScore
     );
     const tokens = Math.max(
       1,
       Math.round((params.seedText.length + params.currentText.length + face.length) / 3.6)
     );
-    return { face, nextAxes, scores, tokens };
+    return { face, nextAxes, score, tokens };
   }
 
   dispose(): void {

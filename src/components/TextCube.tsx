@@ -38,16 +38,20 @@ function baseFontSizePx(text: string, isDesktop: boolean): number {
     if (len <= 130) return 30;
     if (len <= 200) return 25;
     if (len <= 280) return 21.5;
-    if (len <= 350) return 19;
-    return 17.5;
+    if (len <= 380) return 18.5;
+    if (len <= 520) return 16;
+    if (len <= 720) return 13.8;
+    return 12;
   }
   if (len <= 24) return 34;
   if (len <= 48) return 29;
   if (len <= 80) return 25;
   if (len <= 130) return 21.5;
   if (len <= 200) return 18.5;
-  if (len <= 280) return 16.5;
-  return 15;
+  if (len <= 280) return 16;
+  if (len <= 420) return 13.8;
+  if (len <= 640) return 12;
+  return 10.5;
 }
 
 /**
@@ -84,14 +88,14 @@ function AutoFitFaceText({
 
     let current = target;
     p.style.fontSize = `${current}px`;
-    const minSize = 12;
+    const minSize = 10;
 
     // Step down gently until the paragraph fits both vertically and horizontally
     let guard = 0;
     while (
       (p.scrollHeight > box.clientHeight || p.scrollWidth > box.clientWidth) &&
       current > minSize &&
-      guard < 42
+      guard < 60
     ) {
       current = Math.max(minSize, current - 0.75);
       p.style.fontSize = `${current}px`;

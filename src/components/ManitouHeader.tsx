@@ -1,8 +1,8 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import type { ManitouScores, ProviderKind } from '../core/types';
+import type { ProviderKind } from '../core/types';
 
 interface ManitouHeaderProps {
-  scores: ManitouScores;
+  score: number;
   lastDurationMs: number;
   lastTokens: number;
   boostSignal: number;
@@ -335,7 +335,7 @@ const PROVIDER_BADGE: Record<ProviderKind, string> = {
 };
 
 export function ManitouHeader({
-  scores,
+  score,
   lastDurationMs,
   lastTokens,
   boostSignal,
@@ -369,10 +369,10 @@ export function ManitouHeader({
         className={`order-3 w-full sm:order-none sm:w-auto flex items-center justify-center gap-2 sm:gap-4 rounded-2xl px-2 py-0.5 transition-shadow ${
           receiving ? 'manitou-receive-glow' : ''
         }`}
-        aria-label={`Время генерации: ${lastDurationMs} мс, Маниту: ${scores[1]}, Токены: ${lastTokens}`}
+        aria-label={`Время генерации: ${lastDurationMs} мс, Маниту: ${score}, Токены: ${lastTokens}`}
       >
         <LatencyColumn valueMs={lastDurationMs} bumpTick={boostSignal} />
-        <GoldDrumColumn value={scores[1]} bumpTick={boostSignal} />
+        <GoldDrumColumn value={score} bumpTick={boostSignal} />
         <TokensColumn tokens={lastTokens} bumpTick={boostSignal} />
       </div>
 

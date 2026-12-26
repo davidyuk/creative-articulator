@@ -14,9 +14,12 @@ export interface Axis {
 
 export type AxisSide = 'left' | 'right';
 
-export type ManitouScores = [number, number, number];
-
 export type ProviderKind = 'webllm' | 'chrome-ai' | 'openai' | 'mock';
+
+export interface PoleHistoryStep {
+  pole: string;
+  axis?: Axis;
+}
 
 export interface TrajectoryNode {
   id: string;
@@ -27,21 +30,21 @@ export interface TrajectoryNode {
   incomingPole: string | null;
   /** Antonym pole that returns immediately to parentId */
   returnPole: string | null;
-  /** 1..10 generated faces at this node */
+  /** 1..5 generated faces at this node */
   faces: string[];
   activeFace: number;
   /** Contextual semantic axes generated for this node (without synthetic return axis) */
   axes: Axis[];
   /** Cached transitions from this node keyed by normalized pole name */
   childrenByPole: Record<string, string>;
-  scores: ManitouScores;
+  score: number;
   createdAt: number;
 }
 
 export interface GenerateInitialResult {
   face: string;
   axes: Axis[];
-  scores: ManitouScores;
+  score: number;
   tokens?: number;
   warning?: string;
 }
@@ -49,14 +52,14 @@ export interface GenerateInitialResult {
 export interface GenerateNextFaceParams {
   seedText: string;
   existingFaces: string[];
-  nodePole: string | null;
+  poleHistory: PoleHistoryStep[];
   stepIndex: number;
-  currentScores: ManitouScores;
+  currentScore: number;
 }
 
 export interface GenerateNextFaceResult {
   face: string;
-  scores: ManitouScores;
+  score: number;
   tokens?: number;
   warning?: string;
 }
@@ -67,15 +70,16 @@ export interface ShiftAxisParams {
   chosenAxis: Axis;
   chosenSide: AxisSide;
   chosenPole: string;
-  recentPoles: string[];
+  /** Full pole path from root up to (and NOT including) chosenPole */
+  poleHistory: PoleHistoryStep[];
   stepIndex: number;
-  currentScores: ManitouScores;
+  currentScore: number;
 }
 
 export interface ShiftAxisResult {
   face: string;
   nextAxes: Axis[];
-  scores: ManitouScores;
+  score: number;
   tokens?: number;
   warning?: string;
 }

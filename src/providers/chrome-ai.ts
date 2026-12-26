@@ -15,7 +15,7 @@ import {
   SYSTEM_PROMPT,
   VARIANT_RESPONSE_FORMAT,
 } from '../core/prompt';
-import { resolveScores } from '../core/scoring';
+import { resolveScore } from '../core/scoring';
 import type {
   GenerateInitialResult,
   GenerateNextFaceParams,
@@ -278,11 +278,11 @@ export class ChromeAIProvider implements LLMProvider {
       );
       try {
         const parsed = parseInitResponse(raw);
-        const scores = resolveScores(parsed.scores, seedText, [parsed.face], 0);
+        const score = resolveScore(parsed.score, seedText, [parsed.face], 0);
         return {
           face: parsed.face,
           axes: INITIAL_AXES.map((a) => ({ ...a })),
-          scores,
+          score,
           tokens,
           warning: parsed.note,
         };
@@ -314,16 +314,16 @@ export class ChromeAIProvider implements LLMProvider {
       );
       try {
         const parsed = parseVariantResponse(raw, params.existingFaces);
-        const scores = resolveScores(
-          parsed.scores,
+        const score = resolveScore(
+          parsed.score,
           params.seedText,
           [...params.existingFaces, parsed.face],
           params.stepIndex,
-          params.currentScores
+          params.currentScore
         );
         return {
           face: parsed.face,
-          scores,
+          score,
           tokens,
           warning: parsed.note,
         };
@@ -352,17 +352,17 @@ export class ChromeAIProvider implements LLMProvider {
       );
       try {
         const parsed = parseShiftResponse(raw, params.chosenAxis);
-        const scores = resolveScores(
-          parsed.scores,
+        const score = resolveScore(
+          parsed.score,
           params.seedText,
           [parsed.face],
           params.stepIndex + 1,
-          params.currentScores
+          params.currentScore
         );
         return {
           face: parsed.face,
           nextAxes: parsed.nextAxes,
-          scores,
+          score,
           tokens,
           warning: parsed.note,
         };

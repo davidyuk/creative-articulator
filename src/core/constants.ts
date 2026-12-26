@@ -1,4 +1,4 @@
-import type { AppSettings, Axis, ManitouScores } from './types';
+import type { AppSettings, Axis } from './types';
 
 export const INITIAL_AXES: Axis[] = [
   { left: 'проще', right: 'сложнее' },
@@ -34,9 +34,9 @@ export const FALLBACK_AXES_POOL: Axis[] = [
   { left: 'детским голосом', right: 'взрослым тоном' },
 ];
 
-export const INITIAL_SCORES: ManitouScores = [0, 0, 0];
+export const INITIAL_SCORE = 0;
 
-export const MAX_FACE_LENGTH = 420;
+export const MAX_FACE_LENGTH = 1000;
 export const MAX_FACES_PER_NODE = 5;
 export const MIN_AXES_COUNT = 4;
 export const MAX_AXES_COUNT = 5;
