@@ -5,7 +5,7 @@ export async function checkWebGPUAvailability(): Promise<ProviderAvailability> {
     return {
       available: false,
       reason: 'В этом браузере недоступен WebGPU.',
-      hint: 'Включите Mock для быстрой проверки UX или подключите OpenAI-compatible (Ollama / llama-server / облако).',
+      hint: 'Включите «Муляж» для быстрой проверки UX или подключите OpenAI-compatible (Ollama / llama-server / облако).',
     };
   }
   try {
@@ -15,7 +15,7 @@ export async function checkWebGPUAvailability(): Promise<ProviderAvailability> {
       return {
         available: false,
         reason: 'Не найден совместимый WebGPU-адаптер.',
-        hint: 'Попробуйте современный Chrome/Edge с аппаратным ускорением, либо переключитесь на Mock / OpenAI-compatible.',
+        hint: 'Попробуйте современный Chrome/Edge с аппаратным ускорением, либо переключитесь на Муляж / OpenAI-compatible.',
       };
     }
     return { available: true };
@@ -23,7 +23,7 @@ export async function checkWebGPUAvailability(): Promise<ProviderAvailability> {
     return {
       available: false,
       reason: 'Ошибка инициализации WebGPU.',
-      hint: 'Переключитесь на Mock или OpenAI-compatible.',
+      hint: 'Переключитесь на Муляж или OpenAI-compatible.',
     };
   }
 }

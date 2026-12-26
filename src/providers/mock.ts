@@ -305,7 +305,7 @@ export class MockProvider implements LLMProvider {
   }
 
   async init(onProgress?: (progress: InitProgress) => void, signal?: AbortSignal): Promise<void> {
-    onProgress?.({ progress: 1, text: 'Mock-движок готов (локально, без сети)' });
+    onProgress?.({ progress: 1, text: 'Движок «Муляж» готов (локально, без сети)' });
     await sleepWithAbort(40, signal);
   }
 

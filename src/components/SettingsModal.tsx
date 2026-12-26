@@ -31,7 +31,7 @@ const PROVIDER_TABS: Array<{ id: ProviderKind; label: string; subtitle: string }
   { id: 'webllm', label: 'WebLLM', subtitle: 'Локально в WebGPU' },
   { id: 'chrome-ai', label: 'Gemini Nano', subtitle: 'Встроенный Chrome AI' },
   { id: 'openai', label: 'OpenAI API', subtitle: 'Ollama / llama-server / облако' },
-  { id: 'mock', label: 'Mock', subtitle: 'Мгновенная отладка UX' },
+  { id: 'mock', label: 'Муляж', subtitle: 'Мгновенная отладка UX' },
 ];
 
 export function SettingsModal({
@@ -201,7 +201,7 @@ export function SettingsModal({
                       onClick={() => setProvider('mock')}
                       className="rounded-full bg-[#efede7] px-3.5 py-1.5 text-[11px] font-medium text-[#0c0d10] cursor-pointer hover:bg-white"
                     >
-                      Mock
+                      Муляж
                     </button>
                   </div>
                 </div>
@@ -298,7 +298,7 @@ export function SettingsModal({
                       onClick={() => setProvider('mock')}
                       className="rounded-full bg-[#efede7] px-3.5 py-1.5 text-[11px] font-medium text-[#0c0d10] cursor-pointer hover:bg-white"
                     >
-                      Включить Mock
+                      Включить Муляж
                     </button>
                     <button
                       type="button"
@@ -525,7 +525,7 @@ export function SettingsModal({
           {/* Mock Panel */}
           {settings.provider === 'mock' && (
             <div className="rounded-xl border border-white/[0.08] bg-[#0e1014] p-4 flex flex-col gap-2">
-              <div className="text-xs font-medium text-[#efede7]">Режим Mock активен</div>
+              <div className="text-xs font-medium text-[#efede7]">Режим «Муляж» активен</div>
               <p className="text-[11px] leading-relaxed text-[#8c8980]">
                 Мгновенные локальные трансформации на русском языке с несколькими шагами глубины,
                 разными синтаксическими углами и сменой смысловых осей — без GPU, сети и API-ключей.

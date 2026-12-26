@@ -331,7 +331,7 @@ const PROVIDER_BADGE: Record<ProviderKind, string> = {
   webllm: 'WebLLM',
   'chrome-ai': 'Nano',
   openai: 'API',
-  mock: 'Mock',
+  mock: 'Муляж',
 };
 
 export function ManitouHeader({

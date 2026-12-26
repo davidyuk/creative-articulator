@@ -106,14 +106,14 @@ export async function checkChromeAIAvailability(): Promise<ProviderAvailability>
       return {
         available: false,
         reason: 'Gemini Nano недоступен на этом устройстве или не хватает свободного места (~22 ГБ).',
-        hint: 'Проверьте chrome://on-device-internals либо переключитесь на WebLLM, OpenAI API или Mock.',
+        hint: 'Проверьте chrome://on-device-internals либо переключитесь на WebLLM, OpenAI API или Муляж.',
       };
     case 'unsupported':
     default:
       return {
         available: false,
         reason: 'Встроенный Chrome Prompt API (LanguageModel) не обнаружен в этом браузере.',
-        hint: 'Нужен десктопный Chrome 148+ с включённым on-device AI. Можно использовать WebLLM, OpenAI API или Mock.',
+        hint: 'Нужен десктопный Chrome 148+ с включённым on-device AI. Можно использовать WebLLM, OpenAI API или Муляж.',
       };
   }
 }

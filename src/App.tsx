@@ -846,7 +846,7 @@ export default function App() {
                 </div>
                 <p className="text-xs leading-relaxed text-[#bab3a2]">
                   {unavailableInfo.hint ??
-                    'Вы можете сразу включить Mock или подключить другой движок в настройках.'}
+                    'Вы можете сразу включить «Муляж» или подключить другой движок в настройках.'}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -854,7 +854,7 @@ export default function App() {
                     onClick={() => handleSettingsChange({ ...settings, provider: 'mock' })}
                     className="rounded-full bg-[#efede7] px-4 py-1.5 text-xs font-medium text-[#0c0d10] hover:bg-white cursor-pointer"
                   >
-                    Включить Mock
+                    Включить Муляж
                   </button>
                   <button
                     type="button"
@@ -901,7 +901,7 @@ export default function App() {
                           onClick={() => handleSettingsChange({ ...settings, provider: 'mock' })}
                           className="rounded-full border border-white/[0.12] px-3 py-1 text-[11px] text-[#c7c4bb] hover:bg-white/[0.06] cursor-pointer"
                         >
-                          Попробовать Mock
+                          Попробовать Муляж
                         </button>
                       </>
                     )}
@@ -927,7 +927,7 @@ export default function App() {
               disabled={false}
               statusNote={
                 settings.provider === 'mock'
-                  ? 'Активен Mock-режим — мгновенные трансформации без сети и GPU.'
+                  ? 'Активен режим «Муляж» — мгновенные трансформации без сети и GPU.'
                   : settings.provider === 'chrome-ai'
                     ? localReady
                       ? 'Активен Gemini Nano (встроенный Chrome AI).'
