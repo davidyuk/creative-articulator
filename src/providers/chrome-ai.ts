@@ -11,9 +11,9 @@ import {
   buildShiftUserPrompt,
   buildVariantUserPrompt,
   getRetryJsonReminder,
+  getShiftResponseFormat,
   getSystemPrompt,
   INIT_RESPONSE_FORMAT,
-  SHIFT_RESPONSE_FORMAT,
   VARIANT_RESPONSE_FORMAT,
 } from '../core/prompt';
 import { resolveScore } from '../core/scoring';
@@ -333,7 +333,7 @@ export class ChromeAIProvider implements LLMProvider {
 
   async shiftAxis(params: ShiftAxisParams, signal?: AbortSignal): Promise<ShiftAxisResult> {
     const prompt = buildShiftUserPrompt(params, this.locale);
-    const schema = SHIFT_RESPONSE_FORMAT.json_schema.schema as Record<string, unknown>;
+    const schema = getShiftResponseFormat(this.locale).json_schema.schema as Record<string, unknown>;
 
     let lastErr: ParseError | null = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {

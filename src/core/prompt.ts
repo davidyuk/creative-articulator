@@ -21,12 +21,14 @@ export const SYSTEM_PROMPT = `Ты — «креативный доводчик»
 - При запросе новой грани (режим variant) она обязана отличаться от уже существующих граней синтаксически, ритмически и интонационно — другой угол подачи той же мысли, а не замена одного слова.
 - Сохраняй живую точность и исходный нерв мысли; не размывай формулировки в безликие общие фразы.
 
-Правила динамических смысловых осей ("nextAxes", для режима shift):
-- Верни 6–7 новых пар полюсов формата {"left": "...", "right": "..."}.
+Правила динамических осей тона ("nextAxes", для режима shift):
+- Верни 6–7 новых пар противоположных полюсов формата {"left": "...", "right": "..."}.
 - Не повторяй только что нажатую ось и не дублируй пары.
-- Подбирай только смысловые, интонационные и эмоциональные оси (тон, температура, открытость, резкость, ирония, регистр речи) — без структурных осей вроде «тезис ↔ пример» или «утверждение ↔ вопрос».
+- Каждый полюс — короткое слово или связка (1–2 слова) в сравнительной степени, отвечающее на вопрос «КАК переписать фразу?» (тон, теплота, резкость, ирония, простодушие, регистр речи).
+- Хорошие примеры (ориентируйся на этот тип): «теплее» / «холоднее», «мягче» / «резче», «наивней» / «циничней», «ироничней» / «искренней», «разговорней» / «книжней», «короче» / «обстоятельней», «тише» / «громче».
+- ЗАПРЕЩЕНО: существительные и темы из самого текста (нельзя: «власть» / «влияние», «доверие» / «недоверие», «надежда» / «отчаяние», «будущее» / «прошлое», «деньги» / «свобода»), а также структурные оси вроде «тезис ↔ пример» или «утверждение ↔ вопрос».
 - Раскрывай больше тонких нюансов в зоне доверительного простодушия, трогательной наивности и живой открытости, чем в тяжеловесном заумном усложнении.
-- Каждая ось должна быть короткой (1–2 слова на полюс) и уместной именно в этой смысловой точке.
+- Левый и правый полюса обязаны быть настоящими антонимами, а не синонимами.
 
 Поле "score":
 - Одно целое положительное число (субъективная оценка удачности, выразительности и цельности варианта от 10 до 999).
@@ -46,12 +48,14 @@ Rules for generating a face ("face"):
 - In variant mode, the new face must differ from existing faces syntactically, rhythmically, and intonationally — a genuinely different angle, not a synonym swap.
 - Preserve vivid precision and the original nerve of the thought; never dilute it into bland generalities.
 
-Rules for dynamic semantic axes ("nextAxes", for shift mode):
-- Return 6–7 fresh pole pairs formatted as {"left": "...", "right": "..."}.
+Rules for dynamic tonal axes ("nextAxes", for shift mode):
+- Return 6–7 fresh pairs of opposite poles formatted as {"left": "...", "right": "..."}.
 - Do not repeat the axis that was just clicked and do not duplicate pairs.
-- Choose only semantic, tonal, and emotional axes (tone, warmth, openness, edge, irony, speech register) — avoid structural axes like "thesis ↔ example" or "statement ↔ question".
+- Each pole must be a short comparative adjective or adverb (1–2 words) answering "HOW should this line be re-voiced?" (tone, warmth, edge, irony, candor, speech register).
+- Good examples (match this exact grammatical type): "warmer" / "colder", "gentler" / "blunter", "more naive" / "more cynical", "more ironic" / "sincerer", "colloquial" / "literary", "shorter" / "more elaborate", "quieter" / "louder".
+- FORBIDDEN: abstract nouns or topics pulled from the text itself (never: "Power" / "Influence", "Trust" / "Distrust", "Hope" / "Despair", "Future" / "Past", "Legacy" / "Debt"), and never structural labels like "thesis ↔ example" or "statement ↔ question".
 - Open richer shades around trusting simplicity, touching naivety, and living openness than around heavy-handed intellectual complication.
-- Keep each pole short (1–2 words) and fitting for this exact point in the trajectory.
+- Left and right poles must be genuine opposites, not related concepts or synonyms.
 
 Field "score":
 - One positive integer (subjective rating of craft, resonance, and coherence from 10 to 999).
@@ -153,7 +157,7 @@ export function buildShiftUserPrompt(params: ShiftAxisParams, locale: Locale = '
       `MAX CHARS: ${maxChars}`,
       directive,
       'Shift the current face according to all active poles without losing the original nerve of the anchor.',
-      'Create 1 finished face and 6–7 fresh contextual axes (do not duplicate the clicked axis).',
+      'Create 1 finished face and 6–7 fresh tonal rewrite axes (opposite comparative adjectives/adverbs for HOW to rewrite, e.g. "warmer"/"colder", "blunter"/"gentler", "more ironic"/"sincerer" — NEVER topic nouns like "Power"/"Influence", "Trust"/"Distrust", "Hope"/"Despair", and do not duplicate the clicked axis).',
       'Return strictly JSON: {"face": "...", "nextAxes": [{"left": "...", "right": "..."}], "score": n}',
     ].join('\n');
   }
@@ -167,7 +171,7 @@ export function buildShiftUserPrompt(params: ShiftAxisParams, locale: Locale = '
     `МАКС. СИМВОЛОВ: ${maxChars}`,
     directive,
     'Сдвинь текущую грань в соответствии со всеми активными полюсами, не теряя исходного нерва якоря.',
-    'Создай 1 законченную грань и 6–7 новых контекстных осей (не дублируй нажатую ось).',
+    'Создай 1 законченную грань и 6–7 новых осей переключения тона (противоположные наречия/прилагательные в сравнительной степени — КАК переписать фразу, например «теплее»/«холоднее», «резче»/«мягче», «ироничней»/«искренней»; НЕ существительные-темы вроде «власть»/«влияние», «доверие»/«недоверие», «надежда»/«отчаяние», не дублируй нажатую ось).',
     'Верни строго JSON: {"face": "...", "nextAxes": [{"left": "...", "right": "..."}], "score": n}',
   ].join('\n');
 }
@@ -206,33 +210,51 @@ export const VARIANT_RESPONSE_FORMAT = {
   },
 };
 
-export const SHIFT_RESPONSE_FORMAT = {
-  type: 'json_schema' as const,
-  json_schema: {
-    name: 'articulator_shift',
-    strict: true,
-    schema: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['face', 'nextAxes', 'score'],
-      properties: {
-        face: { type: 'string' },
-        nextAxes: {
-          type: 'array',
-          minItems: 6,
-          maxItems: 7,
-          items: {
-            type: 'object',
-            additionalProperties: false,
-            required: ['left', 'right'],
-            properties: {
-              left: { type: 'string' },
-              right: { type: 'string' },
+export function getShiftResponseFormat(locale: Locale = 'ru') {
+  const isEn = locale === 'en';
+  return {
+    type: 'json_schema' as const,
+    json_schema: {
+      name: 'articulator_shift',
+      strict: true,
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['face', 'nextAxes', 'score'],
+        properties: {
+          face: { type: 'string' },
+          nextAxes: {
+            type: 'array',
+            description: isEn
+              ? '6-7 opposite pairs of comparative tone/style words describing HOW to rewrite the text (e.g. warmer/colder, blunter/gentler), NOT topic nouns.'
+              : '6–7 пар антонимов в сравнительной степени (КАК переписать фразу: теплее/холоднее, резче/мягче), НЕ существительные-темы.',
+            minItems: 6,
+            maxItems: 7,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['left', 'right'],
+              properties: {
+                left: {
+                  type: 'string',
+                  description: isEn
+                    ? 'Comparative tone/register pole (e.g. "warmer", "blunter"), never a noun/topic.'
+                    : 'Полюс тона/стиля в сравнительной степени (например «теплее», «резче»), не существительное.',
+                },
+                right: {
+                  type: 'string',
+                  description: isEn
+                    ? 'Opposite comparative tone/register pole (e.g. "colder", "gentler"), never a noun/topic.'
+                    : 'Противоположный полюс тона/стиля в сравнительной степени (например «холоднее», «мягче»), не существительное.',
+                },
+              },
             },
           },
+          score: { type: 'integer' },
         },
-        score: { type: 'integer' },
       },
     },
-  },
-};
+  };
+}
+
+export const SHIFT_RESPONSE_FORMAT = getShiftResponseFormat('ru');

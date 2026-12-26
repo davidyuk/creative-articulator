@@ -11,9 +11,9 @@ import {
   buildShiftUserPrompt,
   buildVariantUserPrompt,
   getRetryJsonReminder,
+  getShiftResponseFormat,
   getSystemPrompt,
   INIT_RESPONSE_FORMAT,
-  SHIFT_RESPONSE_FORMAT,
   VARIANT_RESPONSE_FORMAT,
 } from '../core/prompt';
 import { resolveScore } from '../core/scoring';
@@ -180,7 +180,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
             ? INIT_RESPONSE_FORMAT
             : mode === 'variant'
               ? VARIANT_RESPONSE_FORMAT
-              : SHIFT_RESPONSE_FORMAT;
+              : getShiftResponseFormat(this.locale);
       } else if (fmt === 'json_object') {
         body.response_format = { type: 'json_object' };
       }
