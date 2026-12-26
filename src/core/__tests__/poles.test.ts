@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { computeTargetMaxChars, simplifyPolePath } from '../poles';
+import {
+  buildExpressiveDirective,
+  computePoleWeight,
+  computeTargetMaxChars,
+  simplifyPolePath,
+} from '../poles';
 
 describe('simplifyPolePath', () => {
   it('cancels antonym pairs across non-adjacent steps', () => {
@@ -29,13 +34,24 @@ describe('simplifyPolePath', () => {
     expect(result).toEqual(['ближе']);
   });
 
-  it('deduplicates repeated identical poles while preserving order', () => {
+  it('folds repeated identical poles into explicit intensity multipliers', () => {
+    const result = simplifyPolePath([
+      { pole: 'жёстче' },
+      { pole: 'циничнее' },
+      { pole: 'Жёстче' },
+      { pole: 'жёстче' },
+    ]);
+    expect(result).toEqual(['жёстче ×3', 'циничнее']);
+    expect(computePoleWeight(result)).toBe(4);
+  });
+
+  it('cancels stacked poles 1-to-1 with their antonym', () => {
     const result = simplifyPolePath([
       { pole: 'злее' },
-      { pole: 'циничнее' },
-      { pole: 'Злее' },
+      { pole: 'злее' },
+      { pole: 'добрее' },
     ]);
-    expect(result).toEqual(['злее', 'циничнее']);
+    expect(result).toEqual(['злее']);
   });
 
   it('returns empty array when all poles cancel out', () => {
@@ -58,5 +74,15 @@ describe('computeTargetMaxChars', () => {
     expect(l1).toBeGreaterThan(l0);
     expect(l3).toBeGreaterThan(l1);
     expect(l10).toBe(1000);
+  });
+});
+
+describe('buildExpressiveDirective', () => {
+  it('escalates from concise phrasing to metaphors, questions, scenes, and miniatures', () => {
+    expect(buildExpressiveDirective(1)).toContain('отточенная');
+    expect(buildExpressiveDirective(2)).toContain('метафору');
+    expect(buildExpressiveDirective(3)).toContain('риторический вопрос');
+    expect(buildExpressiveDirective(4)).toContain('жизненную сцену');
+    expect(buildExpressiveDirective(5)).toContain('миниатюру');
   });
 });

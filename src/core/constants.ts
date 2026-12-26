@@ -6,6 +6,8 @@ export const INITIAL_AXES: Axis[] = [
   { left: 'добрее', right: 'злее' },
   { left: 'задушевнее', right: 'острее' },
   { left: 'мягче', right: 'безжалостней' },
+  { left: 'теплее', right: 'холоднее' },
+  { left: 'чинно', right: 'развязно' },
 ];
 
 /**
@@ -25,6 +27,9 @@ export const FALLBACK_AXES_POOL: Axis[] = [
   { left: 'живее', right: 'отстранённей' },
   { left: 'короче', right: 'обстоятельней' },
   { left: 'честнее', right: 'хитрее' },
+  { left: 'книжно', right: 'разговорней' },
+  { left: 'чинно', right: 'развязно' },
+  { left: 'тише', right: 'громче' },
   { left: 'ближе', right: 'возвышенней' },
   { left: 'смешнее', right: 'печальней' },
   { left: 'по-домашнему', right: 'торжественней' },
@@ -38,8 +43,8 @@ export const INITIAL_SCORE = 0;
 
 export const MAX_FACE_LENGTH = 1000;
 export const MAX_FACES_PER_NODE = 5;
-export const MIN_AXES_COUNT = 4;
-export const MAX_AXES_COUNT = 5;
+export const MIN_AXES_COUNT = 6;
+export const MAX_AXES_COUNT = 7;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   provider: 'webllm',

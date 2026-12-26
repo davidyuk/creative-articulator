@@ -113,11 +113,16 @@ function pickNextAxes(stepIndex: number, chosenAxis: Axis): Axis[] {
   const excluded = axisKey(chosenAxis);
   const deck = AXIS_DECKS[(stepIndex + 1) % AXIS_DECKS.length];
   const filtered = deck.filter((a) => axisKey(a) !== excluded);
-  if (filtered.length >= 4) return filtered;
+  if (filtered.length >= 6) return filtered.slice(0, 7);
   const extra = AXIS_DECKS[(stepIndex + 2) % AXIS_DECKS.length].filter(
     (a) => axisKey(a) !== excluded && !filtered.some((f) => axisKey(f) === axisKey(a))
   );
-  return [...filtered, ...extra].slice(0, 4);
+  const combined = [...filtered, ...extra];
+  if (combined.length >= 6) return combined.slice(0, 7);
+  const extra2 = AXIS_DECKS[(stepIndex + 3) % AXIS_DECKS.length].filter(
+    (a) => axisKey(a) !== excluded && !combined.some((f) => axisKey(f) === axisKey(a))
+  );
+  return [...combined, ...extra2].slice(0, 6);
 }
 
 function buildVariantPool(

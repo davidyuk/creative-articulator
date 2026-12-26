@@ -101,7 +101,7 @@ describe('parseShiftResponse', () => {
 
     const res = parseShiftResponse(raw, { left: 'добрее', right: 'злее' });
     expect(res.face).toBe('Светлее всего становится после простого признания.');
-    expect(res.nextAxes).toHaveLength(4);
+    expect(res.nextAxes.length).toBeGreaterThanOrEqual(6);
     expect(res.nextAxes.some((a) => a.left === 'добрее' || a.right === 'добрее')).toBe(false);
     expect(res.score).toBe(134);
   });
