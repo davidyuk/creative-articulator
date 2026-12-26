@@ -618,7 +618,18 @@ export default function App() {
       const ancestors = getAncestors(nodes, parentId);
       const poleHistory = buildPoleHistory(ancestors);
       const currentText = currentNode.faces[currentNode.activeFace] ?? currentNode.faces[0];
-      const returnPole = side === 'left' ? axis.right : axis.left;
+      // When pushing forward along a synthetic return axis, keep the real underlying
+      // axis and antonym instead of copying the neutral "исходно" return label.
+      const effectiveAxis: Axis =
+        axis.isReturn && currentNode.incomingAxis
+          ? { left: currentNode.incomingAxis.left, right: currentNode.incomingAxis.right }
+          : { left: axis.left, right: axis.right };
+      const returnPole =
+        axis.isReturn && currentNode.returnPole
+          ? currentNode.returnPole
+          : side === 'left'
+            ? effectiveAxis.right
+            : effectiveAxis.left;
       const reqStartedAt = performance.now();
 
       try {
@@ -634,7 +645,7 @@ export default function App() {
           {
             seedText: seedAnchor,
             currentText,
-            chosenAxis: { left: axis.left, right: axis.right },
+            chosenAxis: effectiveAxis,
             chosenSide: side,
             chosenPole: pole,
             poleHistory,
@@ -654,7 +665,7 @@ export default function App() {
         const newNode: TrajectoryNode = {
           id: newNodeId,
           parentId,
-          incomingAxis: { left: axis.left, right: axis.right },
+          incomingAxis: effectiveAxis,
           incomingSide: side,
           incomingPole: pole,
           returnPole,
