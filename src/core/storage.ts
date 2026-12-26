@@ -1,34 +1,41 @@
-import { DEFAULT_SETTINGS, STORAGE_KEY } from './constants';
-import type { AppSettings, ProviderKind } from './types';
+import { createDefaultSettings, STORAGE_KEY } from './constants';
+import { detectBrowserLocale } from './i18n';
+import type { AppSettings, Locale, ProviderKind } from './types';
 
 function isProviderKind(value: unknown): value is ProviderKind {
   return value === 'webllm' || value === 'chrome-ai' || value === 'openai' || value === 'mock';
 }
 
+function isLocale(value: unknown): value is Locale {
+  return value === 'ru' || value === 'en';
+}
+
 export function loadSettings(): AppSettings {
+  const defaults = createDefaultSettings();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_SETTINGS);
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
     return {
-      provider: isProviderKind(parsed.provider) ? parsed.provider : DEFAULT_SETTINGS.provider,
+      locale: isLocale(parsed.locale) ? parsed.locale : detectBrowserLocale(),
+      provider: isProviderKind(parsed.provider) ? parsed.provider : defaults.provider,
       openai: {
         baseUrl:
           typeof parsed.openai?.baseUrl === 'string' && parsed.openai.baseUrl.trim()
             ? parsed.openai.baseUrl.trim()
-            : DEFAULT_SETTINGS.openai.baseUrl,
+            : defaults.openai.baseUrl,
         apiKey: typeof parsed.openai?.apiKey === 'string' ? parsed.openai.apiKey : '',
         model:
           typeof parsed.openai?.model === 'string' && parsed.openai.model.trim()
             ? parsed.openai.model.trim()
-            : DEFAULT_SETTINGS.openai.model,
+            : defaults.openai.model,
       },
       webllm: {
         modelId: typeof parsed.webllm?.modelId === 'string' ? parsed.webllm.modelId : '',
       },
     };
   } catch {
-    return structuredClone(DEFAULT_SETTINGS);
+    return defaults;
   }
 }
 

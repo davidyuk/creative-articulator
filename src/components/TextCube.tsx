@@ -8,8 +8,11 @@ import {
   useState,
 } from 'react';
 import { MAX_FACES_PER_NODE } from '../core/constants';
+import { MESSAGES } from '../core/i18n';
+import type { Locale } from '../core/types';
 
 interface TextCubeProps {
+  locale: Locale;
   faces: string[];
   activeFace: number;
   cubeStep: number;
@@ -135,6 +138,7 @@ function AutoFitFaceText({
 }
 
 export function TextCube({
+  locale,
   faces,
   activeFace,
   cubeStep,
@@ -147,6 +151,7 @@ export function TextCube({
   onSelectFace,
   cubeRef,
 }: TextCubeProps) {
+  const t = MESSAGES[locale];
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [halfWidth, setHalfWidth] = useState(290);
   const [isDesktop, setIsDesktop] = useState(true);
@@ -366,7 +371,7 @@ export function TextCube({
                 if (nextShowsNewPrompt) {
                   isPreviewNew = true;
                   label = String(faces.length + 1).padStart(2, '0');
-                  content = 'Новая грань…';
+                  content = t.newFacePreview;
                 } else if (faces.length > 1) {
                   label = String(nextFaceIndex + 1).padStart(2, '0');
                   content = faces[nextFaceIndex] ?? '';
@@ -438,7 +443,7 @@ export function TextCube({
           type="button"
           onClick={onTurnPrev}
           disabled={!canGoPrev || isBusy}
-          aria-label="Предыдущая грань"
+          aria-label={t.prevFace}
           className="flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full border border-white/[0.12] bg-[#14161b]/85 text-[#a8a59c] transition-colors hover:border-white/[0.28] hover:text-[#efede7] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
         >
           <svg
@@ -452,7 +457,7 @@ export function TextCube({
           </svg>
         </button>
 
-        <div className="flex items-center gap-2" role="tablist" aria-label="Грани абзац-кубика">
+        <div className="flex items-center gap-2" role="tablist" aria-label={t.cubeFacesAria}>
           {faces.map((_, idx) => {
             const active = idx === activeFace;
             return (
@@ -461,7 +466,7 @@ export function TextCube({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                aria-label={`Грань ${idx + 1}`}
+                aria-label={t.faceLabel(idx + 1)}
                 disabled={isBusy}
                 onClick={() => onSelectFace(idx)}
                 className={`h-2 sm:h-2.5 rounded-full transition-all duration-300 cursor-pointer disabled:cursor-not-allowed ${
@@ -478,10 +483,8 @@ export function TextCube({
           type="button"
           onClick={onTurnNext}
           disabled={!canGoNext || isBusy}
-          aria-label={
-            isAtFrontier && canGenerateMore ? 'Сгенерировать следующую грань' : 'Следующая грань'
-          }
-          title={isAtFrontier && canGenerateMore ? 'Новая грань' : 'Следующая грань'}
+          aria-label={isAtFrontier && canGenerateMore ? t.generateNextFace : t.nextFace}
+          title={isAtFrontier && canGenerateMore ? t.generateNextFace : t.nextFace}
           className={`flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full border bg-[#14161b]/85 transition-colors disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer ${
             isLoadingFace
               ? 'border-[#d6c39c]/60 text-[#f2e2bc] animate-soft-pulse'

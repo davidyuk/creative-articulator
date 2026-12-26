@@ -1,4 +1,5 @@
-import { INITIAL_AXES } from '../core/constants';
+import { getInitialAxes } from '../core/constants';
+import { MESSAGES } from '../core/i18n';
 import { simplifyPolePath } from '../core/poles';
 import { computeLocalScore } from '../core/scoring';
 import type {
@@ -8,14 +9,15 @@ import type {
   GenerateNextFaceResult,
   InitProgress,
   LLMProvider,
+  Locale,
   ProviderAvailability,
   ShiftAxisParams,
   ShiftAxisResult,
 } from '../core/types';
 
-function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+function sleepWithAbort(ms: number, signal?: AbortSignal, locale: Locale = 'ru'): Promise<void> {
   if (signal?.aborted) {
-    return Promise.reject(new DOMException('Операция отменена', 'AbortError'));
+    return Promise.reject(new DOMException(MESSAGES[locale].operationCancelled, 'AbortError'));
   }
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => {
@@ -24,7 +26,7 @@ function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
     }, ms);
     const onAbort = () => {
       window.clearTimeout(timer);
-      reject(new DOMException('Операция отменена', 'AbortError'));
+      reject(new DOMException(MESSAGES[locale].operationCancelled, 'AbortError'));
     };
     signal?.addEventListener('abort', onAbort, { once: true });
   });
@@ -59,16 +61,16 @@ function classifyPole(pole: string):
   | 'poetic'
   | 'generic' {
   const p = pole.toLowerCase();
-  if (/прощ|корот|ясн|простодуш|по-домаш|детск|открыт|чищ/.test(p)) return 'simple';
-  if (/сложн|обстоятель|философ|загадоч|возвыш|многослойн|дальш|взросл/.test(p)) return 'complex';
-  if (/наив|трогатель|доверчив|нежн|ласков|хрупк|робк|бережн/.test(p)) return 'naive';
-  if (/умн|трезв|рациональ|холодн|точн|строг|спокойн|логич/.test(p)) return 'smart';
-  if (/добр|тепл|светл|сердеч|честн|искрен|жив/.test(p)) return 'kind';
-  if (/зл|остр|колч|язвитель|резк|едк|хлёст|колюч|дерзк/.test(p)) return 'sharp';
-  if (/задушев|близ|интим|тиш|тихо|мягк|уют|шёпот/.test(p)) return 'warm';
-  if (/безжалост|жёстк|суров|мрач|цинич|беспощад|сух/.test(p)) return 'ruthless';
-  if (/иронич|лукав|хитр|смешн|насмеш|игрив/.test(p)) return 'ironic';
-  if (/поэтич|печаль|лирич|груст|торжествен/.test(p)) return 'poetic';
+  if (/прощ|корот|ясн|простодуш|по-домаш|детск|открыт|чищ|simpl|short|clear|artless|homely|child|open/.test(p)) return 'simple';
+  if (/сложн|обстоятель|философ|загадоч|возвыш|многослойн|дальш|взросл|complex|elaborate|cryptic|loft|world-weary/.test(p)) return 'complex';
+  if (/наив|трогатель|доверчив|нежн|ласков|хрупк|робк|бережн|naive|tender|trust|gentl|sweet|fragil/.test(p)) return 'naive';
+  if (/умн|трезв|рациональ|холодн|точн|строг|спокойн|логич|smart|sober|cold|exact|rational/.test(p)) return 'smart';
+  if (/добр|тепл|светл|сердеч|честн|искрен|жив|kind|warm|bright|honest|sincer|livel/.test(p)) return 'kind';
+  if (/зл|остр|колч|язвитель|резк|едк|хлёст|колюч|дерзк|mean|sharp|biting|blunt|prick|brazen/.test(p)) return 'sharp';
+  if (/задушев|близ|интим|тиш|тихо|мягк|уют|шёпот|soft|quiet|close|intimat|whisper/.test(p)) return 'warm';
+  if (/безжалост|жёстк|суров|мрач|цинич|беспощад|сух|ruthless|harsh|dark|cynic|dry|grim/.test(p)) return 'ruthless';
+  if (/иронич|лукав|хитр|смешн|насмеш|игрив|iron|sly|craft|funn|playful/.test(p)) return 'ironic';
+  if (/поэтич|печаль|лирич|груст|торжествен|poet|sad|solemn|lyric/.test(p)) return 'poetic';
   return 'generic';
 }
 
@@ -105,24 +107,166 @@ const AXIS_DECKS: Axis[][] = [
   ],
 ];
 
+const AXIS_DECKS_EN: Axis[][] = [
+  [
+    { left: 'artless', right: 'sly' },
+    { left: 'tenderer', right: 'drier' },
+    { left: 'warmer', right: 'colder' },
+    { left: 'sincerer', right: 'more ironic' },
+  ],
+  [
+    { left: 'trusting', right: 'sober' },
+    { left: 'gentler', right: 'blunter' },
+    { left: 'brighter', right: 'darker' },
+    { left: 'shorter', right: 'more elaborate' },
+  ],
+  [
+    { left: 'childlike', right: 'more cynical' },
+    { left: 'sweeter', right: 'pricklier' },
+    { left: 'quieter', right: 'louder' },
+    { left: 'clearer', right: 'more cryptic' },
+  ],
+  [
+    { left: 'shyer', right: 'bolder' },
+    { left: 'more fragile', right: 'stubborner' },
+    { left: 'homely', right: 'solemn' },
+    { left: 'with a smile', right: 'sadder' },
+  ],
+  [
+    { left: 'closer', right: 'detached' },
+    { left: 'unguarded', right: 'armored' },
+    { left: 'plainer', right: 'denser' },
+    { left: 'more honest', right: 'craftier' },
+  ],
+];
+
 function axisKey(a: Axis): string {
   return [a.left.toLowerCase(), a.right.toLowerCase()].sort().join('::');
 }
 
-function pickNextAxes(stepIndex: number, chosenAxis: Axis): Axis[] {
+function pickNextAxes(stepIndex: number, chosenAxis: Axis, locale: Locale): Axis[] {
+  const decks = locale === 'en' ? AXIS_DECKS_EN : AXIS_DECKS;
   const excluded = axisKey(chosenAxis);
-  const deck = AXIS_DECKS[(stepIndex + 1) % AXIS_DECKS.length];
+  const deck = decks[(stepIndex + 1) % decks.length];
   const filtered = deck.filter((a) => axisKey(a) !== excluded);
   if (filtered.length >= 6) return filtered.slice(0, 7);
-  const extra = AXIS_DECKS[(stepIndex + 2) % AXIS_DECKS.length].filter(
+  const extra = decks[(stepIndex + 2) % decks.length].filter(
     (a) => axisKey(a) !== excluded && !filtered.some((f) => axisKey(f) === axisKey(a))
   );
   const combined = [...filtered, ...extra];
   if (combined.length >= 6) return combined.slice(0, 7);
-  const extra2 = AXIS_DECKS[(stepIndex + 3) % AXIS_DECKS.length].filter(
+  const extra2 = decks[(stepIndex + 3) % decks.length].filter(
     (a) => axisKey(a) !== excluded && !combined.some((f) => axisKey(f) === axisKey(a))
   );
   return [...combined, ...extra2].slice(0, 6);
+}
+
+function buildEnglishVariantPool(
+  tone: ReturnType<typeof classifyPole> | 'init',
+  seedText: string,
+  poleLabel: string | null
+): string[] {
+  const { raw, lower } = normalizeSeed(seedText);
+  const p = poleLabel ?? 'shift';
+
+  switch (tone) {
+    case 'simple':
+      return [
+        `It is simpler than it looks: ${lower}.`,
+        `${raw}. That is the whole truth without dressing it up.`,
+        `No need to overthink it — ${lower}.`,
+        `Strip away the noise and one line remains: ${lower}.`,
+        `Say it straight: ${lower}.`,
+        `Sometimes a short sentence finishes the room: ${lower}.`,
+        `Without preamble: ${lower}.`,
+        `Everyone already knew. ${raw}.`,
+      ];
+    case 'complex':
+      return [
+        `In that quiet gap where easy slogans lose weight, the real line surfaces: ${lower}.`,
+        `Behind the plain phrasing sits an uneasy balance: ${lower}.`,
+        `The paradox is not the fact itself, but how long we avoid saying that ${lower}.`,
+        `Once every polite excuse drops away, a stricter shape stays behind: ${lower}.`,
+        `Every grown-up thought circles through doubt only to return to its root: ${lower}.`,
+        `We call it coincidence, even though a stubborn rule keeps running underneath: ${lower}.`,
+      ];
+    case 'naive':
+      return [
+        `If we are being really honest, ${lower} — and I wish it were simply a kind truth.`,
+        `Maybe this sounds clumsy, yet it still feels true to me: ${lower}.`,
+        `There is no trick in it, just a quiet, almost childlike noticing: ${lower}.`,
+        `I still believe, against all better habits, that ${lower}.`,
+        `No armor, looking straight across the table: ${lower}.`,
+        `Sometimes the heart catches on before the argument does: ${lower}.`,
+      ];
+    case 'smart':
+      return [
+        `A plain observation holds up under pressure: ${lower}.`,
+        `Stop confusing preference with fact and the pattern clicks: ${lower}.`,
+        `No extra drama needed — one sober glance shows that ${lower}.`,
+        `Underneath most flattering excuses runs one reliable mechanism: ${lower}.`,
+        `Drop the sentiment and the rule is clean: ${lower}.`,
+        `Experience quickly teaches you not to negotiate with reality: ${lower}.`,
+      ];
+    case 'kind':
+      return [
+        `There is quiet relief in admitting it: ${lower}, and nothing is ruined yet.`,
+        `Sometimes a gentler sentence is all we needed: ${lower}.`,
+        `Do not punish yourself for the fact that ${lower}; warmth usually starts right there.`,
+        `${raw} — and there is more living grace in that flaw than it looks from outside.`,
+        `Take a breath, stop fighting yourself: ${lower}.`,
+      ];
+    case 'sharp':
+      return [
+        `Stop acting surprised: ${lower}.`,
+        `We call it personality, though the core is blunter: ${lower}.`,
+        `Skip the cotton wool — the diagnosis is short: ${lower}.`,
+        `${raw}, and the rest of the speech just buys time.`,
+        `The cozy fairytale ended: ${lower}.`,
+        `Truth rarely asks for permission: ${lower}.`,
+      ];
+    case 'warm':
+      return [
+        `Late at night, once the noise settles, one line stays clear: ${lower}.`,
+        `Off the record, with no posture at all — ${lower}.`,
+        `Some thoughts do not shout; they pull up a chair beside you: ${lower}.`,
+        `In low kitchen light, it sounds completely different: ${lower}.`,
+        `Between friends, the softer truth is simpler: ${lower}.`,
+      ];
+    case 'ruthless':
+      return [
+        `No mercy and no anesthesia: ${lower}.`,
+        `The world will not soften for our excuses. ${raw}.`,
+        `Scratch off the gilding of self-deception and only dry residue remains: ${lower}.`,
+        `No rescue is coming — ${lower}.`,
+        `Facts do not care how eloquently we suffer: ${lower}.`,
+      ];
+    case 'ironic':
+      return [
+        `Marvelous creatures we are: we complicate everything, then act amazed that ${lower}.`,
+        `Pure coincidence, obviously — just like every other time ${lower}.`,
+        `The funniest part of "${lower}" is how seriously we pretend to steer the room.`,
+        `${raw}. Either way, it sounds more flattering than the truth.`,
+        `Brilliant plan — shame that ${lower}.`,
+      ];
+    case 'poetic':
+      return [
+        `Like late light resting on a windowsill, one thing stays: ${lower}.`,
+        `We cross so much noise just to learn quietly that ${lower}.`,
+        `Long memory keeps what is fragile, not what is loud: ${lower}.`,
+        `${raw} — and there is a quiet, clean ache in that melody.`,
+        `Between dusk and conversation, the real line surfaces: ${lower}.`,
+      ];
+    default:
+      return [
+        `${raw} — shifted toward "${p}", keeping the original nerve intact.`,
+        `Turn the light slightly toward "${p}": ${lower}.`,
+        `Same pulse, different cadence (${p}): ${lower}.`,
+        `Sometimes one crisp sentence outlives an entire chapter: ${lower}.`,
+        `In the quiet, once you stop performing, one truth stays: ${lower}.`,
+        `${raw} — nothing borrowed, nothing wasted.`,
+      ];
+  }
 }
 
 function buildVariantPool(
@@ -305,23 +449,29 @@ function pickUnused(pool: string[], existing: string[]): string {
 export class MockProvider implements LLMProvider {
   readonly kind = 'mock' as const;
 
+  constructor(private readonly locale: Locale = 'ru') {}
+
   async checkAvailability(): Promise<ProviderAvailability> {
     return { available: true };
   }
 
   async init(onProgress?: (progress: InitProgress) => void, signal?: AbortSignal): Promise<void> {
-    onProgress?.({ progress: 1, text: 'Движок «Муляж» готов (локально, без сети)' });
-    await sleepWithAbort(40, signal);
+    onProgress?.({ progress: 1, text: MESSAGES[this.locale].mockReadyProgress });
+    await sleepWithAbort(40, signal, this.locale);
   }
 
   async generateInitial(seedText: string, signal?: AbortSignal): Promise<GenerateInitialResult> {
-    await sleepWithAbort(260, signal);
-    const face = buildVariantPool('init', seedText, null)[0];
+    await sleepWithAbort(260, signal, this.locale);
+    const pool =
+      this.locale === 'en'
+        ? buildEnglishVariantPool('init', seedText, null)
+        : buildVariantPool('init', seedText, null);
+    const face = pool[0];
     const score = computeLocalScore(seedText, [face], 0);
     const tokens = Math.max(1, Math.round((seedText.length + face.length) / 3.6));
     return {
       face,
-      axes: INITIAL_AXES.map((a) => ({ ...a })),
+      axes: getInitialAxes(this.locale),
       score,
       tokens,
     };
@@ -331,11 +481,14 @@ export class MockProvider implements LLMProvider {
     params: GenerateNextFaceParams,
     signal?: AbortSignal
   ): Promise<GenerateNextFaceResult> {
-    await sleepWithAbort(240, signal);
+    await sleepWithAbort(240, signal, this.locale);
     const activePoles = simplifyPolePath(params.poleHistory);
     const latestPole = activePoles[activePoles.length - 1] ?? null;
     const tone = latestPole ? classifyPole(latestPole) : 'init';
-    const pool = buildVariantPool(tone, params.seedText, latestPole);
+    const pool =
+      this.locale === 'en'
+        ? buildEnglishVariantPool(tone, params.seedText, latestPole)
+        : buildVariantPool(tone, params.seedText, latestPole);
     const face = pickUnused(pool, params.existingFaces);
     const score = computeLocalScore(
       params.seedText,
@@ -351,10 +504,14 @@ export class MockProvider implements LLMProvider {
   }
 
   async shiftAxis(params: ShiftAxisParams, signal?: AbortSignal): Promise<ShiftAxisResult> {
-    await sleepWithAbort(320, signal);
+    await sleepWithAbort(320, signal, this.locale);
     const tone = classifyPole(params.chosenPole);
-    const face = buildVariantPool(tone, params.seedText, params.chosenPole)[0];
-    const nextAxes = pickNextAxes(params.stepIndex, params.chosenAxis);
+    const pool =
+      this.locale === 'en'
+        ? buildEnglishVariantPool(tone, params.seedText, params.chosenPole)
+        : buildVariantPool(tone, params.seedText, params.chosenPole);
+    const face = pool[0];
+    const nextAxes = pickNextAxes(params.stepIndex, params.chosenAxis, this.locale);
     const score = computeLocalScore(
       params.seedText,
       [face],

@@ -16,6 +16,8 @@ export type AxisSide = 'left' | 'right';
 
 export type ProviderKind = 'webllm' | 'chrome-ai' | 'openai' | 'mock';
 
+export type Locale = 'ru' | 'en';
+
 export interface PoleHistoryStep {
   pole: string;
   axis?: Axis;
@@ -119,6 +121,7 @@ export interface WebLLMSettings {
 }
 
 export interface AppSettings {
+  locale: Locale;
   provider: ProviderKind;
   openai: OpenAISettings;
   webllm: WebLLMSettings;

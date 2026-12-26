@@ -78,11 +78,21 @@ describe('computeTargetMaxChars', () => {
 });
 
 describe('buildExpressiveDirective', () => {
-  it('escalates from concise phrasing to metaphors, questions, scenes, and miniatures', () => {
-    expect(buildExpressiveDirective(1)).toContain('отточенная');
-    expect(buildExpressiveDirective(2)).toContain('метафору');
-    expect(buildExpressiveDirective(3)).toContain('риторический вопрос');
-    expect(buildExpressiveDirective(4)).toContain('жизненную сцену');
-    expect(buildExpressiveDirective(5)).toContain('миниатюру');
+  it('escalates from concise phrasing to metaphors, questions, scenes, and miniatures in ru and en', () => {
+    expect(buildExpressiveDirective(1, 'ru')).toContain('отточенная');
+    expect(buildExpressiveDirective(2, 'ru')).toContain('метафору');
+    expect(buildExpressiveDirective(3, 'ru')).toContain('риторический вопрос');
+    expect(buildExpressiveDirective(4, 'ru')).toContain('жизненную сцену');
+    expect(buildExpressiveDirective(5, 'ru')).toContain('миниатюру');
+
+    expect(buildExpressiveDirective(2, 'en')).toContain('metaphor');
+    expect(buildExpressiveDirective(3, 'en')).toContain('rhetorical question');
+    expect(buildExpressiveDirective(5, 'en')).toContain('miniature');
+  });
+
+  it('cancels English antonym pairs symmetrically', () => {
+    expect(simplifyPolePath([{ pole: 'kinder' }, { pole: 'more ironic' }, { pole: 'meaner' }])).toEqual([
+      'more ironic',
+    ]);
   });
 });

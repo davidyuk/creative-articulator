@@ -1,5 +1,11 @@
-import { FALLBACK_AXES_POOL, INITIAL_AXES, MAX_FACE_LENGTH } from './constants';
-import type { Axis } from './types';
+import {
+  FALLBACK_AXES_POOL,
+  FALLBACK_AXES_POOL_EN,
+  INITIAL_AXES,
+  INITIAL_AXES_EN,
+  MAX_FACE_LENGTH,
+} from './constants';
+import type { Axis, Locale } from './types';
 
 export interface PoleStep {
   pole: string;
@@ -21,12 +27,17 @@ function addAntonymPair(map: Map<string, Set<string>>, a: string, b: string): vo
 }
 
 /**
- * Builds a symmetric antonym dictionary from the known axis pools
+ * Builds a symmetric antonym dictionary from both RU and EN axis pools
  * plus every dynamic axis encountered along the current path.
  */
 function buildAntonymMap(steps: PoleStep[]): Map<string, Set<string>> {
   const map = new Map<string, Set<string>>();
-  for (const axis of [...INITIAL_AXES, ...FALLBACK_AXES_POOL]) {
+  for (const axis of [
+    ...INITIAL_AXES,
+    ...FALLBACK_AXES_POOL,
+    ...INITIAL_AXES_EN,
+    ...FALLBACK_AXES_POOL_EN,
+  ]) {
     addAntonymPair(map, axis.left, axis.right);
   }
   for (const step of steps) {
@@ -40,7 +51,6 @@ function buildAntonymMap(steps: PoleStep[]): Map<string, Set<string>> {
 /**
  * Reduces a sequence of chosen poles by cancelling out antonym pairs 1-to-1
  * and folding repeated identical poles into explicit intensity multipliers ("жёстче ×3").
- * Example: ["злее", "циничнее", "добрее"] -> ["циничнее"]
  */
 export function simplifyPolePath(steps: PoleStep[]): string[] {
   const antonyms = buildAntonymMap(steps);
@@ -84,9 +94,6 @@ export function simplifyPolePath(steps: PoleStep[]): string[] {
   return active.map((item) => (item.count > 1 ? `${item.label} ×${item.count}` : item.label));
 }
 
-/**
- * Computes total effective intensity weight (counting repeated poles).
- */
 export function computePoleWeight(activePoles: string[]): number {
   let total = 0;
   for (const entry of activePoles) {
@@ -96,10 +103,6 @@ export function computePoleWeight(activePoles: string[]): number {
   return total;
 }
 
-/**
- * Computes a progressive target character limit based on the number of active poles:
- * 0 poles -> ~180 chars, growing smoothly up to MAX_FACE_LENGTH (1000 chars).
- */
 export function computeTargetMaxChars(activePoleCount: number): number {
   const count = Math.max(0, activePoleCount);
   if (count === 0) return 180;
@@ -111,7 +114,23 @@ export function computeTargetMaxChars(activePoleCount: number): number {
  * Progressive literary/expressive instruction so deeper steps actually introduce
  * new expressive devices instead of stretching the same thesis into more words.
  */
-export function buildExpressiveDirective(poleWeight: number): string {
+export function buildExpressiveDirective(poleWeight: number, locale: Locale = 'ru'): string {
+  if (locale === 'en') {
+    if (poleWeight <= 1) {
+      return 'FORM: one crisp, finished formulation with no padding.';
+    }
+    if (poleWeight === 2) {
+      return 'FORM: do not paraphrase the thesis literally — introduce a fresh image, metaphor, comparison, or sharp contrast.';
+    }
+    if (poleWeight === 3) {
+      return 'FORM: go beyond direct statement — use a rhetorical question, paradox, or unexpected turn of thought.';
+    }
+    if (poleWeight === 4) {
+      return 'FORM: reveal the thought through a concrete everyday scene, micro-example, short spoken line, or exchange (show, do not restate).';
+    }
+    return 'FORM: craft a complete miniature — combine a vivid image, a concrete example or rhetorical question, and a punchy ending without repeating the seed thesis verbatim.';
+  }
+
   if (poleWeight <= 1) {
     return 'ФОРМА: одна отточенная, цельная формулировка без лишнего раздувания.';
   }

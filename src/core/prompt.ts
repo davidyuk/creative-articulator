@@ -4,11 +4,11 @@ import {
   computeTargetMaxChars,
   simplifyPolePath,
 } from './poles';
-import type { GenerateNextFaceParams, ShiftAxisParams } from './types';
+import type { GenerateNextFaceParams, Locale, ShiftAxisParams } from './types';
 
 /**
- * Static Russian system prompt kept byte-for-byte identical across all steps
- * so WebLLM / Chrome AI / OpenAI-compatible engines can reuse their prefix cache.
+ * Static system prompts kept byte-for-byte identical per locale
+ * so WebLLM / Chrome AI / OpenAI-compatible engines reuse their prefix cache.
  */
 export const SYSTEM_PROMPT = `Ты — «креативный доводчик»: литературный инструмент пошаговой огранки мысли.
 Никакого чата, приветствий, пояснений, преамбул, морализаторства, цензурных оговорок и markdown-разметки.
@@ -35,10 +35,55 @@ export const SYSTEM_PROMPT = `Ты — «креативный доводчик»
 - Для новой грани при повороте кубика (variant): {"face": "строка", "score": целое число}
 - Для сдвига по оси (shift): {"face": "строка", "nextAxes": [6–7 объектов {"left","right"}], "score": целое число}`;
 
+export const SYSTEM_PROMPT_EN = `You are the "Creative Articulator": a literary instrument for step-by-step sculpting of a thought.
+No chat, greetings, explanations, preambles, moralizing, disclaimers, or markdown formatting.
+Your only valid output is raw JSON with no extra text before or after it.
+
+Rules for generating a face ("face"):
+- A polished, self-contained English text within the specified character cap (MAX CHARS), needing no manual editing.
+- Follow the FORM directive: do not pad or paraphrase the seed thesis with the same words — on deeper steps introduce new expressive devices (metaphors, contrasts, rhetorical questions, concrete scenes, examples, dialogue lines, paradoxes).
+- When a pole carries a multiplier (e.g. "sharper ×3"), noticeably intensify its tone and register compared to the previous step.
+- In variant mode, the new face must differ from existing faces syntactically, rhythmically, and intonationally — a genuinely different angle, not a synonym swap.
+- Preserve vivid precision and the original nerve of the thought; never dilute it into bland generalities.
+
+Rules for dynamic semantic axes ("nextAxes", for shift mode):
+- Return 6–7 fresh pole pairs formatted as {"left": "...", "right": "..."}.
+- Do not repeat the axis that was just clicked and do not duplicate pairs.
+- Choose only semantic, tonal, and emotional axes (tone, warmth, openness, edge, irony, speech register) — avoid structural axes like "thesis ↔ example" or "statement ↔ question".
+- Open richer shades around trusting simplicity, touching naivety, and living openness than around heavy-handed intellectual complication.
+- Keep each pole short (1–2 words) and fitting for this exact point in the trajectory.
+
+Field "score":
+- One positive integer (subjective rating of craft, resonance, and coherence from 10 to 999).
+
+JSON formats:
+- For a new face on cube turn (variant): {"face": "string", "score": integer}
+- For an axis shift (shift): {"face": "string", "nextAxes": [6–7 objects {"left","right"}], "score": integer}`;
+
+export function getSystemPrompt(locale: Locale = 'ru'): string {
+  return locale === 'en' ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT;
+}
+
 export const RETRY_JSON_REMINDER =
   'Предыдущий ответ не удалось распарсить. Верни СТРОГО один валидный JSON-объект без markdown и без пояснений.';
 
-export function buildInitUserPrompt(seedText: string): string {
+export const RETRY_JSON_REMINDER_EN =
+  'The previous response could not be parsed. Return STRICTLY one valid JSON object with no markdown or commentary.';
+
+export function getRetryJsonReminder(locale: Locale = 'ru'): string {
+  return locale === 'en' ? RETRY_JSON_REMINDER_EN : RETRY_JSON_REMINDER;
+}
+
+export function buildInitUserPrompt(seedText: string, locale: Locale = 'ru'): string {
+  if (locale === 'en') {
+    return [
+      'MODE: init',
+      `SEED: ${seedText.trim()}`,
+      `MAX CHARS: ${computeTargetMaxChars(0)}`,
+      'Turn this rough sketch into one crisp, polished, expressive English formulation.',
+      'Return strictly JSON: {"face": "...", "score": n}',
+    ].join('\n');
+  }
   return [
     'РЕЖИМ: init',
     `ЗАРОДЫШ: ${seedText.trim()}`,
@@ -48,16 +93,34 @@ export function buildInitUserPrompt(seedText: string): string {
   ].join('\n');
 }
 
-export function buildVariantUserPrompt(params: GenerateNextFaceParams): string {
+export function buildVariantUserPrompt(
+  params: GenerateNextFaceParams,
+  locale: Locale = 'ru'
+): string {
   const activePoles = simplifyPolePath(params.poleHistory);
   const weight = computePoleWeight(activePoles);
   const maxChars = computeTargetMaxChars(weight);
-  const directive = buildExpressiveDirective(weight);
-  const polesLine = activePoles.length > 0 ? activePoles.join(', ') : 'нет';
+  const directive = buildExpressiveDirective(weight, locale);
   const existingBlock = params.existingFaces
     .map((f, idx) => `${idx + 1}. ${f.trim()}`)
     .join('\n');
 
+  if (locale === 'en') {
+    const polesLine = activePoles.length > 0 ? activePoles.join(', ') : 'none';
+    return [
+      'MODE: variant',
+      `ANCHOR (original seed thought — preserve its intent and bite): ${params.seedText.trim()}`,
+      `ACTIVE POLES: ${polesLine}`,
+      `MAX CHARS: ${maxChars}`,
+      directive,
+      'EXISTING FACES (DO NOT REPEAT THEIR SYNTAX OR PHRASING):',
+      existingBlock,
+      'Write one fresh, syntactically and intonationally distinct face for the same thought.',
+      'Return strictly JSON: {"face": "...", "score": n}',
+    ].join('\n');
+  }
+
+  const polesLine = activePoles.length > 0 ? activePoles.join(', ') : 'нет';
   return [
     'РЕЖИМ: variant',
     `ЯКОРЬ (исходный зародыш, храни его интенцию и «яд»): ${params.seedText.trim()}`,
@@ -71,16 +134,31 @@ export function buildVariantUserPrompt(params: GenerateNextFaceParams): string {
   ].join('\n');
 }
 
-export function buildShiftUserPrompt(params: ShiftAxisParams): string {
+export function buildShiftUserPrompt(params: ShiftAxisParams, locale: Locale = 'ru'): string {
   const activePoles = simplifyPolePath([
     ...params.poleHistory,
     { pole: params.chosenPole, axis: params.chosenAxis },
   ]);
   const weight = computePoleWeight(activePoles);
   const maxChars = computeTargetMaxChars(weight);
-  const directive = buildExpressiveDirective(weight);
-  const polesLine = activePoles.length > 0 ? activePoles.join(', ') : 'нет';
+  const directive = buildExpressiveDirective(weight, locale);
 
+  if (locale === 'en') {
+    const polesLine = activePoles.length > 0 ? activePoles.join(', ') : 'none';
+    return [
+      'MODE: shift',
+      `ANCHOR (original seed thought — preserve its intent and bite): ${params.seedText.trim()}`,
+      `CURRENT FACE: ${params.currentText.trim()}`,
+      `ACTIVE POLES: ${polesLine}`,
+      `MAX CHARS: ${maxChars}`,
+      directive,
+      'Shift the current face according to all active poles without losing the original nerve of the anchor.',
+      'Create 1 finished face and 6–7 fresh contextual axes (do not duplicate the clicked axis).',
+      'Return strictly JSON: {"face": "...", "nextAxes": [{"left": "...", "right": "..."}], "score": n}',
+    ].join('\n');
+  }
+
+  const polesLine = activePoles.length > 0 ? activePoles.join(', ') : 'нет';
   return [
     'РЕЖИМ: shift',
     `ЯКОРЬ (исходный зародыш, храни его интенцию и «яд»): ${params.seedText.trim()}`,

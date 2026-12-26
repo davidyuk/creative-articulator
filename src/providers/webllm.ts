@@ -4,7 +4,8 @@ import {
   type MLCEngineInterface,
   type ModelRecord,
 } from '@mlc-ai/web-llm';
-import { INITIAL_AXES } from '../core/constants';
+import { getInitialAxes } from '../core/constants';
+import { MESSAGES } from '../core/i18n';
 import {
   ParseError,
   parseInitResponse,
@@ -15,8 +16,8 @@ import {
   buildInitUserPrompt,
   buildShiftUserPrompt,
   buildVariantUserPrompt,
-  RETRY_JSON_REMINDER,
-  SYSTEM_PROMPT,
+  getRetryJsonReminder,
+  getSystemPrompt,
 } from '../core/prompt';
 import { resolveScore } from '../core/scoring';
 import type {
@@ -25,6 +26,7 @@ import type {
   GenerateNextFaceResult,
   InitProgress,
   LLMProvider,
+  Locale,
   ProviderAvailability,
   ShiftAxisParams,
   ShiftAxisResult,
@@ -124,7 +126,10 @@ export class WebLLMProvider implements LLMProvider {
   private loadedModelId: string | null = null;
   private supportsJsonObjectFormat = true;
 
-  constructor(private readonly requestedModelId: string) {}
+  constructor(
+    private readonly requestedModelId: string,
+    private readonly locale: Locale = 'ru'
+  ) {}
 
   private resolveModelId(): string {
     const available = listWebLLMModels();
@@ -135,29 +140,30 @@ export class WebLLMProvider implements LLMProvider {
       return this.requestedModelId;
     }
     if (available.length > 0) return available[0].id;
-    throw new Error('В prebuiltAppConfig не найдено подходящих моделей WebLLM.');
+    throw new Error(MESSAGES[this.locale].webllmNoModels);
   }
 
   async checkAvailability(): Promise<ProviderAvailability> {
-    return checkWebGPUAvailability();
+    return checkWebGPUAvailability(this.locale);
   }
 
   async init(onProgress?: (progress: InitProgress) => void, signal?: AbortSignal): Promise<void> {
+    const t = MESSAGES[this.locale];
     const availability = await this.checkAvailability();
     if (!availability.available) {
-      throw new Error(availability.reason ?? 'WebGPU недоступен');
+      throw new Error(availability.reason ?? t.webllmUnavailableFallback);
     }
 
     const modelId = this.resolveModelId();
     if (this.engine && this.loadedModelId === modelId) {
-      onProgress?.({ progress: 1, text: `Модель готова: ${modelId}` });
+      onProgress?.({ progress: 1, text: t.webllmReadyModel(modelId) });
       return;
     }
 
     await this.dispose();
 
     if (signal?.aborted) {
-      throw new DOMException('Загрузка отменена', 'AbortError');
+      throw new DOMException(t.downloadCancelled, 'AbortError');
     }
 
     const worker = new Worker(new URL('./webllm.worker.ts', import.meta.url), {
@@ -190,12 +196,12 @@ export class WebLLMProvider implements LLMProvider {
       if (signal?.aborted) {
         await engine.unload().catch(() => {});
         worker.terminate();
-        throw new DOMException('Загрузка отменена', 'AbortError');
+        throw new DOMException(t.downloadCancelled, 'AbortError');
       }
 
       this.engine = engine;
       this.loadedModelId = modelId;
-      onProgress?.({ progress: 1, text: `Модель загружена: ${modelId}` });
+      onProgress?.({ progress: 1, text: t.webllmLoadedModel(modelId) });
     } catch (err) {
       worker.terminate();
       if (this.worker === worker) this.worker = null;
@@ -212,11 +218,12 @@ export class WebLLMProvider implements LLMProvider {
     signal?: AbortSignal,
     extraReminder?: string
   ): Promise<{ content: string; tokens: number }> {
+    const t = MESSAGES[this.locale];
     if (!this.engine) {
-      throw new Error('Локальная модель WebLLM ещё не загружена.');
+      throw new Error(t.webllmNotLoadedErr);
     }
     if (signal?.aborted) {
-      throw new DOMException('Операция отменена', 'AbortError');
+      throw new DOMException(t.operationCancelled, 'AbortError');
     }
 
     const onAbort = () => {
@@ -224,8 +231,9 @@ export class WebLLMProvider implements LLMProvider {
     };
     signal?.addEventListener('abort', onAbort, { once: true });
 
+    const systemPrompt = getSystemPrompt(this.locale);
     const messages: Array<{ role: 'system' | 'user'; content: string }> = [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: systemPrompt },
       {
         role: 'user',
         content: extraReminder ? `${userPrompt}\n\n${extraReminder}` : userPrompt,
@@ -259,18 +267,18 @@ export class WebLLMProvider implements LLMProvider {
       }
 
       if (signal?.aborted) {
-        throw new DOMException('Операция отменена', 'AbortError');
+        throw new DOMException(t.operationCancelled, 'AbortError');
       }
 
       const content = response.choices[0]?.message?.content;
       if (!content || !content.trim()) {
-        throw new ParseError('Пустой ответ от WebLLM', '');
+        throw new ParseError(t.webllmEmptyResponse, '');
       }
       const reportedTokens = response.usage?.total_tokens;
       const tokens =
         typeof reportedTokens === 'number' && reportedTokens > 0
           ? Math.round(reportedTokens)
-          : Math.max(1, Math.round((SYSTEM_PROMPT.length + userPrompt.length + content.length) / 3.6));
+          : Math.max(1, Math.round((systemPrompt.length + userPrompt.length + content.length) / 3.6));
       return { content, tokens };
     } finally {
       signal?.removeEventListener('abort', onAbort);
@@ -278,20 +286,20 @@ export class WebLLMProvider implements LLMProvider {
   }
 
   async generateInitial(seedText: string, signal?: AbortSignal): Promise<GenerateInitialResult> {
-    const prompt = buildInitUserPrompt(seedText);
+    const prompt = buildInitUserPrompt(seedText, this.locale);
     let lastErr: ParseError | null = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const { content: raw, tokens } = await this.runCompletion(
         prompt,
         signal,
-        attempt === 1 ? RETRY_JSON_REMINDER : undefined
+        attempt === 1 ? getRetryJsonReminder(this.locale) : undefined
       );
       try {
-        const parsed = parseInitResponse(raw);
+        const parsed = parseInitResponse(raw, this.locale);
         const score = resolveScore(parsed.score, seedText, [parsed.face], 0);
         return {
           face: parsed.face,
-          axes: INITIAL_AXES.map((a) => ({ ...a })),
+          axes: getInitialAxes(this.locale),
           score,
           tokens,
           warning: parsed.note,
@@ -304,23 +312,23 @@ export class WebLLMProvider implements LLMProvider {
         throw err;
       }
     }
-    throw lastErr ?? new Error('Не удалось разобрать ответ WebLLM');
+    throw lastErr ?? new Error(MESSAGES[this.locale].webllmParseFailed);
   }
 
   async generateNextFace(
     params: GenerateNextFaceParams,
     signal?: AbortSignal
   ): Promise<GenerateNextFaceResult> {
-    const prompt = buildVariantUserPrompt(params);
+    const prompt = buildVariantUserPrompt(params, this.locale);
     let lastErr: ParseError | null = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const { content: raw, tokens } = await this.runCompletion(
         prompt,
         signal,
-        attempt === 1 ? RETRY_JSON_REMINDER : undefined
+        attempt === 1 ? getRetryJsonReminder(this.locale) : undefined
       );
       try {
-        const parsed = parseVariantResponse(raw, params.existingFaces);
+        const parsed = parseVariantResponse(raw, params.existingFaces, this.locale);
         const score = resolveScore(
           parsed.score,
           params.seedText,
@@ -342,20 +350,20 @@ export class WebLLMProvider implements LLMProvider {
         throw err;
       }
     }
-    throw lastErr ?? new Error('Не удалось разобрать ответ WebLLM');
+    throw lastErr ?? new Error(MESSAGES[this.locale].webllmParseFailed);
   }
 
   async shiftAxis(params: ShiftAxisParams, signal?: AbortSignal): Promise<ShiftAxisResult> {
-    const prompt = buildShiftUserPrompt(params);
+    const prompt = buildShiftUserPrompt(params, this.locale);
     let lastErr: ParseError | null = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const { content: raw, tokens } = await this.runCompletion(
         prompt,
         signal,
-        attempt === 1 ? RETRY_JSON_REMINDER : undefined
+        attempt === 1 ? getRetryJsonReminder(this.locale) : undefined
       );
       try {
-        const parsed = parseShiftResponse(raw, params.chosenAxis);
+        const parsed = parseShiftResponse(raw, params.chosenAxis, this.locale);
         const score = resolveScore(
           parsed.score,
           params.seedText,
@@ -378,7 +386,7 @@ export class WebLLMProvider implements LLMProvider {
         throw err;
       }
     }
-    throw lastErr ?? new Error('Не удалось разобрать ответ WebLLM');
+    throw lastErr ?? new Error(MESSAGES[this.locale].webllmParseFailed);
   }
 
   async dispose(): Promise<void> {

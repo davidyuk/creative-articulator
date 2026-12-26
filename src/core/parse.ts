@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import {
-  FALLBACK_AXES_POOL,
-  INITIAL_AXES,
+  getFallbackAxesPool,
+  getInitialAxes,
   MAX_AXES_COUNT,
   MAX_FACE_LENGTH,
   MIN_AXES_COUNT,
 } from './constants';
-import type { Axis } from './types';
+import { MESSAGES } from './i18n';
+import type { Axis, Locale } from './types';
 
 export class ParseError extends Error {
   constructor(message: string, public readonly raw: string) {
@@ -47,7 +48,7 @@ export interface ParsedShiftPayload {
  * Strips markdown code fences, <think> reasoning tags, and any prose
  * before the first `{` and after the last `}`.
  */
-export function extractJsonSubstring(raw: string): string {
+export function extractJsonSubstring(raw: string, locale: Locale = 'ru'): string {
   const withoutFences = raw
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .replace(/```(?:json)?\s*/gi, '')
@@ -57,12 +58,12 @@ export function extractJsonSubstring(raw: string): string {
   const firstBrace = withoutFences.indexOf('{');
   const lastBrace = withoutFences.lastIndexOf('}');
   if (firstBrace === -1 || lastBrace === -1 || lastBrace <= firstBrace) {
-    throw new ParseError('В ответе модели не найден JSON-объект', raw);
+    throw new ParseError(MESSAGES[locale].parseNoJson, raw);
   }
   return withoutFences.slice(firstBrace, lastBrace + 1);
 }
 
-function parseJsonLenient(jsonText: string, raw: string): unknown {
+function parseJsonLenient(jsonText: string, raw: string, locale: Locale = 'ru'): unknown {
   try {
     return JSON.parse(jsonText);
   } catch {
@@ -70,7 +71,7 @@ function parseJsonLenient(jsonText: string, raw: string): unknown {
     try {
       return JSON.parse(cleaned);
     } catch {
-      throw new ParseError('Не удалось разобрать JSON из ответа модели', raw);
+      throw new ParseError(MESSAGES[locale].parseInvalidJson, raw);
     }
   }
 }
@@ -100,8 +101,10 @@ function cleanFaceText(value: unknown): string {
 function extractBestFace(
   data: z.infer<typeof LoosePayloadSchema>,
   rawFull: string,
-  avoidFaces: string[] = []
+  avoidFaces: string[] = [],
+  locale: Locale = 'ru'
 ): { face: string; normalized: boolean; note?: string } {
+  const t = MESSAGES[locale];
   const candidates: string[] = [];
 
   if (data.face !== undefined) {
@@ -118,7 +121,7 @@ function extractBestFace(
   }
 
   if (candidates.length === 0) {
-    throw new ParseError('Модель не вернула непустую грань в поле face/faces', rawFull);
+    throw new ParseError(t.parseNoFace, rawFull);
   }
 
   const avoidSet = new Set(avoidFaces.map((f) => f.trim().toLowerCase()));
@@ -129,14 +132,14 @@ function extractBestFace(
     return {
       face: fresh,
       normalized: usedArrayFallback,
-      note: usedArrayFallback ? 'Модель прислала массив faces — взята новая грань.' : undefined,
+      note: usedArrayFallback ? t.parseFacesArrayFallback : undefined,
     };
   }
 
   return {
     face: candidates[0],
     normalized: true,
-    note: 'Модель повторила существующую формулировку.',
+    note: t.parseRepeatedFace,
   };
 }
 
@@ -151,7 +154,8 @@ function cleanPole(text: string): string {
 
 function normalizeAxes(
   rawAxes: unknown[] | undefined,
-  excludedAxis?: Axis
+  excludedAxis?: Axis,
+  locale: Locale = 'ru'
 ): { axes: Axis[]; normalized: boolean; note?: string } {
   const seen = new Set<string>();
   const excludedKey = excludedAxis ? axisKey(excludedAxis) : null;
@@ -190,8 +194,8 @@ function normalizeAxes(
   let note: string | undefined;
   if (valid.length < MIN_AXES_COUNT) {
     normalized = true;
-    note = `Модель вернула ${valid.length} осей — добрано из базового пула.`;
-    const pool = [...FALLBACK_AXES_POOL, ...INITIAL_AXES];
+    note = MESSAGES[locale].parseAxesToppedUp(valid.length);
+    const pool = [...getFallbackAxesPool(locale), ...getInitialAxes(locale)];
     for (const fallback of pool) {
       const key = axisKey(fallback);
       if (!seen.has(key)) {
@@ -211,15 +215,15 @@ function normalizeScore(rawScore: unknown): number | undefined {
   return Number.isFinite(val) ? Math.max(1, Math.round(val)) : undefined;
 }
 
-export function parseInitResponse(raw: string): ParsedFacePayload {
-  const jsonText = extractJsonSubstring(raw);
-  const parsedRaw = parseJsonLenient(jsonText, raw);
+export function parseInitResponse(raw: string, locale: Locale = 'ru'): ParsedFacePayload {
+  const jsonText = extractJsonSubstring(raw, locale);
+  const parsedRaw = parseJsonLenient(jsonText, raw, locale);
   const safe = LoosePayloadSchema.safeParse(parsedRaw);
   if (!safe.success) {
-    throw new ParseError('Неверная структура JSON в ответе init', raw);
+    throw new ParseError(MESSAGES[locale].parseInvalidInitStruct, raw);
   }
 
-  const faceRes = extractBestFace(safe.data, raw);
+  const faceRes = extractBestFace(safe.data, raw, [], locale);
   const score = normalizeScore(safe.data.score);
 
   return {
@@ -230,15 +234,19 @@ export function parseInitResponse(raw: string): ParsedFacePayload {
   };
 }
 
-export function parseVariantResponse(raw: string, existingFaces: string[]): ParsedFacePayload {
-  const jsonText = extractJsonSubstring(raw);
-  const parsedRaw = parseJsonLenient(jsonText, raw);
+export function parseVariantResponse(
+  raw: string,
+  existingFaces: string[],
+  locale: Locale = 'ru'
+): ParsedFacePayload {
+  const jsonText = extractJsonSubstring(raw, locale);
+  const parsedRaw = parseJsonLenient(jsonText, raw, locale);
   const safe = LoosePayloadSchema.safeParse(parsedRaw);
   if (!safe.success) {
-    throw new ParseError('Неверная структура JSON в ответе variant', raw);
+    throw new ParseError(MESSAGES[locale].parseInvalidVariantStruct, raw);
   }
 
-  const faceRes = extractBestFace(safe.data, raw, existingFaces);
+  const faceRes = extractBestFace(safe.data, raw, existingFaces, locale);
   const score = normalizeScore(safe.data.score);
 
   return {
@@ -249,17 +257,21 @@ export function parseVariantResponse(raw: string, existingFaces: string[]): Pars
   };
 }
 
-export function parseShiftResponse(raw: string, excludedAxis?: Axis): ParsedShiftPayload {
-  const jsonText = extractJsonSubstring(raw);
-  const parsedRaw = parseJsonLenient(jsonText, raw);
+export function parseShiftResponse(
+  raw: string,
+  excludedAxis?: Axis,
+  locale: Locale = 'ru'
+): ParsedShiftPayload {
+  const jsonText = extractJsonSubstring(raw, locale);
+  const parsedRaw = parseJsonLenient(jsonText, raw, locale);
   const safe = LoosePayloadSchema.safeParse(parsedRaw);
   if (!safe.success) {
-    throw new ParseError('Неверная структура JSON в ответе shift', raw);
+    throw new ParseError(MESSAGES[locale].parseInvalidShiftStruct, raw);
   }
 
-  const faceRes = extractBestFace(safe.data, raw);
+  const faceRes = extractBestFace(safe.data, raw, [], locale);
   const axesSource = safe.data.nextAxes ?? safe.data.axes;
-  const axesRes = normalizeAxes(axesSource, excludedAxis);
+  const axesRes = normalizeAxes(axesSource, excludedAxis, locale);
   const score = normalizeScore(safe.data.score);
 
   const notes = [faceRes.note, axesRes.note].filter(Boolean).join(' ');

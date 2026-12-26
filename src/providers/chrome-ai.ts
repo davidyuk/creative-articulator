@@ -1,4 +1,5 @@
-import { INITIAL_AXES } from '../core/constants';
+import { getInitialAxes } from '../core/constants';
+import { MESSAGES } from '../core/i18n';
 import {
   ParseError,
   parseInitResponse,
@@ -9,10 +10,10 @@ import {
   buildInitUserPrompt,
   buildShiftUserPrompt,
   buildVariantUserPrompt,
+  getRetryJsonReminder,
+  getSystemPrompt,
   INIT_RESPONSE_FORMAT,
-  RETRY_JSON_REMINDER,
   SHIFT_RESPONSE_FORMAT,
-  SYSTEM_PROMPT,
   VARIANT_RESPONSE_FORMAT,
 } from '../core/prompt';
 import { resolveScore } from '../core/scoring';
@@ -22,6 +23,7 @@ import type {
   GenerateNextFaceResult,
   InitProgress,
   LLMProvider,
+  Locale,
   ProviderAvailability,
   ShiftAxisParams,
   ShiftAxisResult,
@@ -87,34 +89,23 @@ export async function getChromeAIStatus(): Promise<ChromeAIRawStatus> {
   }
 }
 
-export async function checkChromeAIAvailability(): Promise<ProviderAvailability> {
+export async function checkChromeAIAvailability(
+  locale: Locale = 'ru'
+): Promise<ProviderAvailability> {
+  const t = MESSAGES[locale];
   const status = await getChromeAIStatus();
   switch (status) {
     case 'available':
       return { available: true };
     case 'downloadable':
-      return {
-        available: true,
-        reason: 'Модель Gemini Nano готова к загрузке (~4 ГБ весов, Chrome требует ~22 ГБ свободно на диске).',
-      };
+      return { available: true, reason: t.nanoDownloadableHint };
     case 'downloading':
-      return {
-        available: true,
-        reason: 'Chrome уже скачивает Gemini Nano…',
-      };
+      return { available: true, reason: t.nanoDownloadingHint };
     case 'unavailable':
-      return {
-        available: false,
-        reason: 'Gemini Nano недоступен на этом устройстве или не хватает свободного места (~22 ГБ).',
-        hint: 'Проверьте chrome://on-device-internals либо переключитесь на WebLLM, OpenAI API или Муляж.',
-      };
+      return { available: false, reason: t.nanoUnavailableMsg, hint: t.nanoUnavailableHint };
     case 'unsupported':
     default:
-      return {
-        available: false,
-        reason: 'Встроенный Chrome Prompt API (LanguageModel) не обнаружен в этом браузере.',
-        hint: 'Нужен десктопный Chrome 148+ с включённым on-device AI. Можно использовать WebLLM, OpenAI API или Муляж.',
-      };
+      return { available: false, reason: t.nanoUnsupportedMsg, hint: t.nanoUnsupportedHint };
   }
 }
 
@@ -123,40 +114,41 @@ export class ChromeAIProvider implements LLMProvider {
   private baseSession: ChromeAISession | null = null;
   private supportsConstraint = true;
 
+  constructor(private readonly locale: Locale = 'ru') {}
+
   async checkAvailability(): Promise<ProviderAvailability> {
-    return checkChromeAIAvailability();
+    return checkChromeAIAvailability(this.locale);
   }
 
   async init(onProgress?: (progress: InitProgress) => void, signal?: AbortSignal): Promise<void> {
+    const t = MESSAGES[this.locale];
     const api = getLanguageModelAPI();
     if (!api) {
-      throw new Error('В этом браузере недоступен встроенный API LanguageModel (Gemini Nano).');
+      throw new Error(t.nanoApiMissing);
     }
 
     const status = await api.availability();
     if (status === 'unavailable') {
-      throw new Error(
-        'Gemini Nano недоступен на этом устройстве (проверьте требования и chrome://on-device-internals).'
-      );
+      throw new Error(t.nanoUnavailableRuntime);
     }
 
     if (this.baseSession) {
-      onProgress?.({ progress: 1, text: 'Gemini Nano готов' });
+      onProgress?.({ progress: 1, text: t.nanoReadyProgress });
       return;
     }
 
     if (signal?.aborted) {
-      throw new DOMException('Операция отменена', 'AbortError');
+      throw new DOMException(t.operationCancelled, 'AbortError');
     }
 
     if (status === 'downloadable' || status === 'downloading') {
-      onProgress?.({ progress: 0.02, text: 'Загрузка Gemini Nano в Chrome…' });
+      onProgress?.({ progress: 0.02, text: t.nanoDownloadingChrome });
     } else {
-      onProgress?.({ progress: 0.4, text: 'Инициализация сессии Gemini Nano…' });
+      onProgress?.({ progress: 0.4, text: t.nanoInitSession });
     }
 
     const session = await api.create({
-      initialPrompts: [{ role: 'system', content: SYSTEM_PROMPT }],
+      initialPrompts: [{ role: 'system', content: getSystemPrompt(this.locale) }],
       signal,
       monitor(monitor) {
         monitor.addEventListener('downloadprogress', (event) => {
@@ -165,7 +157,7 @@ export class ChromeAIProvider implements LLMProvider {
           const ratio = Math.max(0, Math.min(1, loaded / total));
           onProgress?.({
             progress: ratio,
-            text: `Загрузка Gemini Nano… ${Math.round(ratio * 100)}%`,
+            text: t.nanoDownloadProgress(Math.round(ratio * 100)),
           });
         });
       },
@@ -173,11 +165,11 @@ export class ChromeAIProvider implements LLMProvider {
 
     if (signal?.aborted) {
       session.destroy();
-      throw new DOMException('Операция отменена', 'AbortError');
+      throw new DOMException(t.operationCancelled, 'AbortError');
     }
 
     this.baseSession = session;
-    onProgress?.({ progress: 1, text: 'Gemini Nano готов' });
+    onProgress?.({ progress: 1, text: t.nanoReadyProgress });
   }
 
   /**
@@ -190,12 +182,13 @@ export class ChromeAIProvider implements LLMProvider {
     signal?: AbortSignal,
     extraReminder?: string
   ): Promise<{ content: string; tokens: number }> {
+    const t = MESSAGES[this.locale];
     if (!this.baseSession) {
       await this.init(undefined, signal);
     }
     const base = this.baseSession;
     if (!base) {
-      throw new Error('Не удалось создать сессию Gemini Nano.');
+      throw new Error(t.nanoSessionCreateFailed);
     }
 
     const fullPrompt = extraReminder ? `${userPrompt}\n\n${extraReminder}` : userPrompt;
@@ -212,16 +205,16 @@ export class ChromeAIProvider implements LLMProvider {
         const api = getLanguageModelAPI();
         if (!api) throw err;
         workingSession = await api.create({
-          initialPrompts: [{ role: 'system', content: SYSTEM_PROMPT }],
+          initialPrompts: [{ role: 'system', content: getSystemPrompt(this.locale) }],
           signal,
         });
         shouldDestroyWorking = true;
       }
     } else {
       const api = getLanguageModelAPI();
-      if (!api) throw new Error('LanguageModel API недоступен.');
+      if (!api) throw new Error(t.nanoApiMissing);
       workingSession = await api.create({
-        initialPrompts: [{ role: 'system', content: SYSTEM_PROMPT }],
+        initialPrompts: [{ role: 'system', content: getSystemPrompt(this.locale) }],
         signal,
       });
       shouldDestroyWorking = true;
@@ -246,11 +239,11 @@ export class ChromeAIProvider implements LLMProvider {
       }
 
       if (!response || !response.trim()) {
-        throw new ParseError('Пустой ответ от Gemini Nano', '');
+        throw new ParseError(t.nanoEmptyResponse, '');
       }
       const tokens = Math.max(
         1,
-        Math.round((SYSTEM_PROMPT.length + fullPrompt.length + response.length) / 3.6)
+        Math.round((getSystemPrompt(this.locale).length + fullPrompt.length + response.length) / 3.6)
       );
       return { content: response, tokens };
     } finally {
@@ -265,7 +258,7 @@ export class ChromeAIProvider implements LLMProvider {
   }
 
   async generateInitial(seedText: string, signal?: AbortSignal): Promise<GenerateInitialResult> {
-    const prompt = buildInitUserPrompt(seedText);
+    const prompt = buildInitUserPrompt(seedText, this.locale);
     const schema = INIT_RESPONSE_FORMAT.json_schema.schema as Record<string, unknown>;
 
     let lastErr: ParseError | null = null;
@@ -274,14 +267,14 @@ export class ChromeAIProvider implements LLMProvider {
         prompt,
         schema,
         signal,
-        attempt === 1 ? RETRY_JSON_REMINDER : undefined
+        attempt === 1 ? getRetryJsonReminder(this.locale) : undefined
       );
       try {
-        const parsed = parseInitResponse(raw);
+        const parsed = parseInitResponse(raw, this.locale);
         const score = resolveScore(parsed.score, seedText, [parsed.face], 0);
         return {
           face: parsed.face,
-          axes: INITIAL_AXES.map((a) => ({ ...a })),
+          axes: getInitialAxes(this.locale),
           score,
           tokens,
           warning: parsed.note,
@@ -294,14 +287,14 @@ export class ChromeAIProvider implements LLMProvider {
         throw err;
       }
     }
-    throw lastErr ?? new Error('Не удалось разобрать ответ Gemini Nano');
+    throw lastErr ?? new Error(MESSAGES[this.locale].nanoParseFailed);
   }
 
   async generateNextFace(
     params: GenerateNextFaceParams,
     signal?: AbortSignal
   ): Promise<GenerateNextFaceResult> {
-    const prompt = buildVariantUserPrompt(params);
+    const prompt = buildVariantUserPrompt(params, this.locale);
     const schema = VARIANT_RESPONSE_FORMAT.json_schema.schema as Record<string, unknown>;
 
     let lastErr: ParseError | null = null;
@@ -310,10 +303,10 @@ export class ChromeAIProvider implements LLMProvider {
         prompt,
         schema,
         signal,
-        attempt === 1 ? RETRY_JSON_REMINDER : undefined
+        attempt === 1 ? getRetryJsonReminder(this.locale) : undefined
       );
       try {
-        const parsed = parseVariantResponse(raw, params.existingFaces);
+        const parsed = parseVariantResponse(raw, params.existingFaces, this.locale);
         const score = resolveScore(
           parsed.score,
           params.seedText,
@@ -335,11 +328,11 @@ export class ChromeAIProvider implements LLMProvider {
         throw err;
       }
     }
-    throw lastErr ?? new Error('Не удалось разобрать ответ Gemini Nano');
+    throw lastErr ?? new Error(MESSAGES[this.locale].nanoParseFailed);
   }
 
   async shiftAxis(params: ShiftAxisParams, signal?: AbortSignal): Promise<ShiftAxisResult> {
-    const prompt = buildShiftUserPrompt(params);
+    const prompt = buildShiftUserPrompt(params, this.locale);
     const schema = SHIFT_RESPONSE_FORMAT.json_schema.schema as Record<string, unknown>;
 
     let lastErr: ParseError | null = null;
@@ -348,10 +341,10 @@ export class ChromeAIProvider implements LLMProvider {
         prompt,
         schema,
         signal,
-        attempt === 1 ? RETRY_JSON_REMINDER : undefined
+        attempt === 1 ? getRetryJsonReminder(this.locale) : undefined
       );
       try {
-        const parsed = parseShiftResponse(raw, params.chosenAxis);
+        const parsed = parseShiftResponse(raw, params.chosenAxis, this.locale);
         const score = resolveScore(
           parsed.score,
           params.seedText,
@@ -374,7 +367,7 @@ export class ChromeAIProvider implements LLMProvider {
         throw err;
       }
     }
-    throw lastErr ?? new Error('Не удалось разобрать ответ Gemini Nano');
+    throw lastErr ?? new Error(MESSAGES[this.locale].nanoParseFailed);
   }
 
   dispose(): void {

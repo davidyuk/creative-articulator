@@ -1,5 +1,6 @@
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Axis, AxisSide } from '../core/types';
+import { MESSAGES } from '../core/i18n';
+import type { Axis, AxisSide, Locale } from '../core/types';
 
 export interface ActiveRayState {
   axisIndex: number;
@@ -8,6 +9,7 @@ export interface ActiveRayState {
 }
 
 interface RadialAxisStageProps {
+  locale: Locale;
   axes: Axis[];
   generationKey: number;
   isLoading: boolean;
@@ -72,6 +74,7 @@ const STAR_TICKS = [
 ];
 
 export function RadialAxisStage({
+  locale,
   axes,
   generationKey,
   isLoading,
@@ -80,6 +83,7 @@ export function RadialAxisStage({
   onCancel,
   cubeSlot,
 }: RadialAxisStageProps) {
+  const t = MESSAGES[locale];
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 1240, height: 610 });
   const [hovered, setHovered] = useState<{ axisIndex: number; side: AxisSide } | null>(null);
@@ -178,7 +182,7 @@ export function RadialAxisStage({
       {isDesktopStar ? (
         <div
           className="relative w-full h-[610px] flex items-center justify-center overflow-visible"
-          aria-label="Лучи смысловых осей"
+          aria-label={t.raysAria}
         >
           {/* Parallax instrument backdrop + SVG starburst rays */}
           <div
@@ -375,9 +379,9 @@ export function RadialAxisStage({
                     onClick={() => onChoosePole(a.axis, side, pole, a.axisIndex)}
                     title={
                       isReturn
-                        ? `Вернуться ${returnHint ?? 'в предыдущее состояние'}`
+                        ? t.returnTooltip(returnHint)
                         : explored
-                          ? 'Открыть уже сгенерированное состояние'
+                          ? t.exploredTooltip
                           : undefined
                     }
                     className={`pointer-events-auto pole-bloom absolute max-w-[min(210px,20vw)] px-3.5 py-2 rounded-full text-xs sm:text-[14px] leading-snug tracking-wide transition-all duration-200 cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5 ${
@@ -475,7 +479,7 @@ export function RadialAxisStage({
           <div
             key={`mpoles-${generationKey}`}
             className="w-full max-w-[460px] flex flex-col gap-2"
-            aria-label="Смысловые оси"
+            aria-label={t.axesAria}
           >
             {axes.map((axis, idx) => {
               const leftState = renderRayState(idx, 'left');
@@ -552,7 +556,7 @@ export function RadialAxisStage({
             onClick={onCancel}
             className="rounded-full border border-white/[0.16] bg-[#14161b]/90 px-4 py-1 text-[11px] text-[#c7c4bb] transition-colors hover:bg-white/[0.08] hover:text-[#efede7] cursor-pointer"
           >
-            Отменить
+            {t.cancel}
           </button>
         ) : null}
       </div>

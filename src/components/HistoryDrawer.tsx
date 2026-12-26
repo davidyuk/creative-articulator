@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from 'react';
-import type { TrajectoryNode } from '../core/types';
+import { MESSAGES } from '../core/i18n';
+import type { Locale, TrajectoryNode } from '../core/types';
 
 interface HistoryDrawerProps {
+  locale: Locale;
   open: boolean;
   nodes: Record<string, TrajectoryNode>;
   currentNodeId: string | null;
@@ -10,13 +12,14 @@ interface HistoryDrawerProps {
 }
 
 export function HistoryDrawer({
+  locale,
   open,
   nodes,
   currentNodeId,
   onSelectNode,
   onClose,
 }: HistoryDrawerProps) {
-  // Flat chronological list so entries never awkwardly shift rightward
+  const t = MESSAGES[locale];
   const ordered = useMemo(
     () => Object.values(nodes).sort((a, b) => a.createdAt - b.createdAt),
     [nodes]
@@ -39,38 +42,30 @@ export function HistoryDrawer({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="История переходов"
+      aria-label={t.historyAria}
     >
       <aside
         className="h-full w-full max-w-[440px] border-l border-white/[0.1] bg-[#12141a]/98 shadow-[-24px_0_70px_rgba(0,0,0,0.65)] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
         <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
           <div>
-            <h2 className="text-sm font-medium tracking-wide text-[#efede7]">История состояний</h2>
-            <p className="text-[11px] text-[#7c7970] mt-0.5">
-              {ordered.length}{' '}
-              {ordered.length === 1 ? 'точка' : ordered.length < 5 ? 'точки' : 'точек'} · клик
-              возвращает без повторной генерации
-            </p>
+            <h2 className="text-sm font-medium tracking-wide text-[#efede7]">{t.historyHeading}</h2>
+            <p className="text-[11px] text-[#7c7970] mt-0.5">{t.historySubline(ordered.length)}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть историю"
+            aria-label={t.closeHistory}
             className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] text-[#9c9990] transition-colors hover:bg-white/[0.06] hover:text-[#efede7] cursor-pointer"
           >
             ✕
           </button>
         </div>
 
-        {/* Aligned flat list (no rightward indentation, no duplicate seed block) */}
         <div className="cube-scroll flex-1 overflow-y-auto p-4 flex flex-col gap-2">
           {ordered.length === 0 ? (
-            <div className="py-12 text-center text-xs text-[#6f6d65]">
-              История появится после запуска зародыша.
-            </div>
+            <div className="py-12 text-center text-xs text-[#6f6d65]">{t.historyEmpty}</div>
           ) : (
             ordered.map((node) => {
               const isCurrent = node.id === currentNodeId;
@@ -103,7 +98,7 @@ export function HistoryDrawer({
                         </span>
                       ) : (
                         <span className="rounded-full border border-white/[0.08] bg-black/20 px-2 py-0.5 text-[10px] text-[#9c9990]">
-                          Старт
+                          {t.startBadge}
                         </span>
                       )}
                       {node.incomingAxis ? (

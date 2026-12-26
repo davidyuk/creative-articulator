@@ -7,7 +7,8 @@ import { SeedInput } from './components/SeedInput';
 import { SettingsModal } from './components/SettingsModal';
 import { SplashScreen } from './components/SplashScreen';
 import { TextCube } from './components/TextCube';
-import { INITIAL_AXES, INITIAL_SCORE, MAX_FACES_PER_NODE } from './core/constants';
+import { getInitialAxes, INITIAL_SCORE, MAX_FACES_PER_NODE } from './core/constants';
+import { MESSAGES } from './core/i18n';
 import { ParseError } from './core/parse';
 import { computeManitouBoost } from './core/scoring';
 import {
@@ -22,6 +23,7 @@ import type {
   AxisSide,
   InitProgress,
   LLMProvider,
+  Locale,
   PoleHistoryStep,
   ProviderAvailability,
   TrajectoryNode,
@@ -71,7 +73,8 @@ function buildPoleHistory(ancestors: TrajectoryNode[]): PoleHistoryStep[] {
  */
 function buildDisplayAxes(
   node: TrajectoryNode,
-  nodes: Record<string, TrajectoryNode>
+  nodes: Record<string, TrajectoryNode>,
+  locale: Locale
 ): Axis[] {
   const result: Axis[] = [];
 
@@ -79,7 +82,8 @@ function buildDisplayAxes(
   if (parentNode && node.returnPole && node.incomingPole && node.incomingSide) {
     const returnSide: AxisSide = node.incomingSide === 'left' ? 'right' : 'left';
     // Returning to the untouched starting phrase uses a neutral label instead of an antonym
-    const returnLabel = parentNode.parentId === null ? 'исходно' : node.returnPole;
+    const neutralRootLabel = locale === 'en' ? 'original' : 'исходно';
+    const returnLabel = parentNode.parentId === null ? neutralRootLabel : node.returnPole;
     const left = returnSide === 'left' ? returnLabel : node.incomingPole;
     const right = returnSide === 'right' ? returnLabel : node.incomingPole;
 
@@ -91,10 +95,16 @@ function buildDisplayAxes(
 
     const returnTargetLabel =
       parentNode.parentId === null
-        ? 'к старту'
+        ? locale === 'en'
+          ? 'to start'
+          : 'к старту'
         : parentNode.incomingPole
-          ? `к «${parentNode.incomingPole}»`
-          : 'назад';
+          ? locale === 'en'
+            ? `to “${parentNode.incomingPole}”`
+            : `к «${parentNode.incomingPole}»`
+          : locale === 'en'
+            ? 'back'
+            : 'назад';
 
     result.push({
       left,
@@ -204,9 +214,11 @@ export default function App() {
   const isBusy = isLoadingShift || isLoadingFace;
   const totalNodes = Object.keys(nodes).length;
 
+  const t = MESSAGES[settings.locale];
+
   const displayAxes = useMemo(
-    () => (currentNode ? buildDisplayAxes(currentNode, nodes) : []),
-    [currentNode, nodes]
+    () => (currentNode ? buildDisplayAxes(currentNode, nodes, settings.locale) : []),
+    [currentNode, nodes, settings.locale]
   );
 
   const clearError = useCallback(() => {
@@ -237,12 +249,14 @@ export default function App() {
 
   useEffect(() => {
     saveSettings(settings);
+    document.title = MESSAGES[settings.locale].pageTitle;
+    document.documentElement.lang = settings.locale;
   }, [settings]);
 
   useEffect(() => {
     if (settings.provider === 'webllm') {
       let cancelled = false;
-      void checkWebGPUAvailability().then((res) => {
+      void checkWebGPUAvailability(settings.locale).then((res) => {
         if (!cancelled) setGpuAvailability(res);
       });
       return () => {
@@ -251,7 +265,7 @@ export default function App() {
     }
     if (settings.provider === 'chrome-ai') {
       let cancelled = false;
-      void checkChromeAIAvailability().then((res) => {
+      void checkChromeAIAvailability(settings.locale).then((res) => {
         if (!cancelled) setChromeAvailability(res);
       });
       return () => {
@@ -259,7 +273,7 @@ export default function App() {
       };
     }
     return undefined;
-  }, [settings.provider]);
+  }, [settings.provider, settings.locale]);
 
   const disposeProvider = useCallback(() => {
     requestAbortRef.current?.abort();
@@ -289,6 +303,7 @@ export default function App() {
   const getOrCreateProvider = useCallback(
     (cfg: AppSettings): LLMProvider => {
       const key = JSON.stringify({
+        locale: cfg.locale,
         provider: cfg.provider,
         baseUrl: cfg.openai.baseUrl,
         apiKey: cfg.openai.apiKey,
@@ -312,6 +327,7 @@ export default function App() {
   const handleSettingsChange = useCallback(
     (next: AppSettings) => {
       const prevKey = JSON.stringify({
+        locale: settings.locale,
         provider: settings.provider,
         baseUrl: settings.openai.baseUrl,
         apiKey: settings.openai.apiKey,
@@ -319,6 +335,7 @@ export default function App() {
         webllmModel: settings.webllm.modelId,
       });
       const nextKey = JSON.stringify({
+        locale: next.locale,
         provider: next.provider,
         baseUrl: next.openai.baseUrl,
         apiKey: next.openai.apiKey,
@@ -349,19 +366,25 @@ export default function App() {
       progress: 0.02,
       text:
         settings.provider === 'chrome-ai'
-          ? 'Инициализация Gemini Nano…'
-          : 'Инициализация Web Worker…',
+          ? t.nanoInitProgress
+          : t.webllmInitProgress,
     });
 
     try {
       await provider.init((p) => setLocalProgress(p), controller.signal);
       if (!controller.signal.aborted) {
         setLocalReady(true);
-        setLocalProgress({ progress: 1, text: 'Модель готова' });
+        setLocalProgress({
+          progress: 1,
+          text:
+            settings.provider === 'chrome-ai'
+              ? t.nanoReadyProgress
+              : t.webllmReadyProgress,
+        });
         showNotice(
           settings.provider === 'chrome-ai'
-            ? 'Gemini Nano готов к работе.'
-            : 'Локальная модель загружена.'
+            ? t.loadedNanoNotice
+            : t.loadedWebllmNotice
         );
       }
     } catch (err) {
@@ -370,7 +393,7 @@ export default function App() {
         setLocalProgress(null);
         return;
       }
-      const message = err instanceof Error ? err.message : 'Не удалось загрузить модель';
+      const message = err instanceof Error ? err.message : t.errLoadModel;
       setLocalError(message);
       setLocalReady(false);
     } finally {
@@ -379,7 +402,7 @@ export default function App() {
       }
       setLocalLoading(false);
     }
-  }, [getOrCreateProvider, settings, showNotice]);
+  }, [getOrCreateProvider, settings, showNotice, t]);
 
   const handleCancelLocal = useCallback(() => {
     initAbortRef.current?.abort();
@@ -425,7 +448,7 @@ export default function App() {
       returnPole: null,
       faces: [trimmed],
       activeFace: 0,
-      axes: INITIAL_AXES.map((a) => ({ ...a })),
+      axes: getInitialAxes(settings.locale),
       childrenByPole: {},
       score: initialScore,
       createdAt: Date.now(),
@@ -438,7 +461,7 @@ export default function App() {
     setScore(initialScore);
     setGenerationKey(1);
     setActiveRay(null);
-  }, [makeNodeId, seedDraft]);
+  }, [makeNodeId, seedDraft, settings.locale]);
 
   // Turn cube backward to an already-generated face
   const handleTurnPrev = useCallback(() => {
@@ -538,7 +561,7 @@ export default function App() {
       if (result.warning) showNotice(result.warning, 3200);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
-      const msg = showError(err, 'Ошибка генерации новой грани');
+      const msg = showError(err, t.errVariant);
       if (settings.provider === 'webllm' || settings.provider === 'chrome-ai') {
         setLocalError(msg);
         setLocalLoading(false);
@@ -549,7 +572,7 @@ export default function App() {
       }
       setIsLoadingFace(false);
     }
-  }, [clearError, currentNode, getOrCreateProvider, isBusy, localReady, nodes, score, seedAnchor, settings, showError, showNotice]);
+  }, [clearError, currentNode, getOrCreateProvider, isBusy, localReady, nodes, score, seedAnchor, settings, showError, showNotice, t.errVariant]);
 
   // Direct jump via dot indicator
   const handleSelectFace = useCallback(
@@ -700,7 +723,7 @@ export default function App() {
         if (result.warning) showNotice(result.warning, 3400);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        const msg = showError(err, 'Ошибка сдвига по оси');
+        const msg = showError(err, t.errShift);
         if (settings.provider === 'webllm' || settings.provider === 'chrome-ai') {
           setLocalError(msg);
           setLocalLoading(false);
@@ -727,6 +750,7 @@ export default function App() {
       settings,
       showError,
       showNotice,
+      t.errShift,
     ]
   );
 
@@ -754,6 +778,19 @@ export default function App() {
     setCopiedFlash(false);
   }, [handleCancelRequest]);
 
+  const handleRequestLocaleChange = useCallback(
+    (nextLocale: Locale) => {
+      if (nextLocale === settings.locale) return;
+      if (currentNode) {
+        const confirmed = window.confirm(MESSAGES[settings.locale].confirmLocaleReset(nextLocale));
+        if (!confirmed) return;
+        handleReset();
+      }
+      handleSettingsChange({ ...settings, locale: nextLocale });
+    },
+    [currentNode, handleReset, handleSettingsChange, settings]
+  );
+
   const handleSuctionComplete = useCallback((id: number) => {
     setSuctionFlights((prev) => prev.filter((f) => f.id !== id));
   }, []);
@@ -769,7 +806,7 @@ export default function App() {
     window.setTimeout(() => setCopiedFlash(false), 1400);
 
     if (alreadyCredited) {
-      showNotice(ok ? 'Скопировано в буфер (уже в маниту).' : 'Эта фраза уже в маниту.');
+      showNotice(ok ? t.alreadyInManitou : t.alreadyInManitouNoClipboard);
       return;
     }
 
@@ -807,8 +844,8 @@ export default function App() {
       window.setTimeout(() => setManitouReceiving(false), 720);
     }, boostDelay);
 
-    showNotice(ok ? 'Скопировано в буфер и отправлено в маниту.' : 'Начислено в маниту (буфер недоступен).');
-  }, [currentNode, score, seedAnchor, showNotice]);
+    showNotice(ok ? t.copiedAndManitou : t.manitouNoClipboard);
+  }, [currentNode, score, seedAnchor, showNotice, t.alreadyInManitou, t.alreadyInManitouNoClipboard, t.copiedAndManitou, t.manitouNoClipboard]);
 
   const webllmUnavailable =
     settings.provider === 'webllm' && gpuAvailability !== null && !gpuAvailability.available;
@@ -823,6 +860,8 @@ export default function App() {
       {showSplash ? <SplashScreen onDone={() => setShowSplash(false)} /> : null}
 
       <ManitouHeader
+        locale={settings.locale}
+        onChangeLocale={handleRequestLocaleChange}
         score={score}
         lastDurationMs={lastDurationMs}
         lastTokens={lastTokens}
@@ -853,11 +892,10 @@ export default function App() {
             {localUnavailable && unavailableInfo ? (
               <div className="w-full max-w-[640px] rounded-2xl border border-[#d6c39c]/25 bg-[#d6c39c]/[0.05] px-5 py-4 flex flex-col gap-3">
                 <div className="text-xs font-medium text-[#eedbb2]">
-                  {unavailableInfo.reason ?? 'Локальный движок недоступен'}
+                  {unavailableInfo.reason ?? t.localUnavailableFallbackTitle}
                 </div>
                 <p className="text-xs leading-relaxed text-[#bab3a2]">
-                  {unavailableInfo.hint ??
-                    'Вы можете сразу включить «Муляж» или подключить другой движок в настройках.'}
+                  {unavailableInfo.hint ?? t.localUnavailableFallbackHint}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -865,7 +903,7 @@ export default function App() {
                     onClick={() => handleSettingsChange({ ...settings, provider: 'mock' })}
                     className="rounded-full bg-[#efede7] px-4 py-1.5 text-xs font-medium text-[#0c0d10] hover:bg-white cursor-pointer"
                   >
-                    Включить Муляж
+                    {t.enableMock}
                   </button>
                   <button
                     type="button"
@@ -875,7 +913,7 @@ export default function App() {
                     }}
                     className="rounded-full border border-white/[0.16] px-4 py-1.5 text-xs text-[#e5e2d9] hover:bg-white/[0.06] cursor-pointer"
                   >
-                    Настроить API
+                    {t.configureApi}
                   </button>
                 </div>
               </div>
@@ -884,10 +922,10 @@ export default function App() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs text-[#b5b2a9]">
                     {localLoading
-                      ? localProgress?.text || 'Загрузка локальной модели…'
+                      ? localProgress?.text || t.localLoadingDefault
                       : settings.provider === 'chrome-ai'
-                        ? 'Режим Gemini Nano: встроенная модель Chrome подготовится при старте или заранее.'
-                        : 'Режим WebLLM: модель загрузится в кэш браузера при старте или заранее.'}
+                        ? t.nanoReadyHint
+                        : t.webllmReadyHint}
                   </span>
                   <div className="flex items-center gap-2">
                     {localLoading ? (
@@ -896,7 +934,7 @@ export default function App() {
                         onClick={handleCancelLocal}
                         className="rounded-full border border-white/[0.16] px-3 py-1 text-[11px] text-[#e5e2d9] hover:bg-white/[0.07] cursor-pointer"
                       >
-                        Отмена
+                        {t.cancel}
                       </button>
                     ) : (
                       <>
@@ -905,14 +943,14 @@ export default function App() {
                           onClick={handleLoadLocal}
                           className="rounded-full border border-[#d6c39c]/35 bg-[#d6c39c]/[0.08] px-3 py-1 text-[11px] text-[#ecd9b1] hover:bg-[#d6c39c]/[0.15] cursor-pointer"
                         >
-                          {settings.provider === 'chrome-ai' ? 'Подготовить' : 'Загрузить'}
+                          {settings.provider === 'chrome-ai' ? t.prepareButton : t.loadButton}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleSettingsChange({ ...settings, provider: 'mock' })}
                           className="rounded-full border border-white/[0.12] px-3 py-1 text-[11px] text-[#c7c4bb] hover:bg-white/[0.06] cursor-pointer"
                         >
-                          Попробовать Муляж
+                          {t.tryMock}
                         </button>
                       </>
                     )}
@@ -930,6 +968,7 @@ export default function App() {
             ) : null}
 
             <SeedInput
+              locale={settings.locale}
               value={seedDraft}
               onChange={setSeedDraft}
               onSubmit={handleStartSeed}
@@ -938,10 +977,10 @@ export default function App() {
               disabled={false}
               statusNote={
                 settings.provider === 'mock'
-                  ? 'Активен режим «Муляж» — мгновенные трансформации без сети и GPU.'
+                  ? t.statusMockActive
                   : settings.provider === 'chrome-ai'
                     ? localReady
-                      ? 'Активен Gemini Nano (встроенный Chrome AI).'
+                      ? t.statusNanoActive
                       : null
                     : settings.provider === 'openai'
                       ? `API: ${settings.openai.model} (${settings.openai.baseUrl})`
@@ -952,6 +991,7 @@ export default function App() {
         ) : (
           <div className="flex flex-col items-center gap-2 sm:gap-3">
             <RadialAxisStage
+              locale={settings.locale}
               axes={displayAxes}
               generationKey={generationKey}
               isLoading={isBusy}
@@ -960,6 +1000,7 @@ export default function App() {
               onCancel={handleCancelRequest}
               cubeSlot={
                 <TextCube
+                  locale={settings.locale}
                   cubeRef={cubeRef}
                   faces={currentNode.faces}
                   activeFace={currentNode.activeFace}
@@ -982,7 +1023,7 @@ export default function App() {
                 disabled={!currentNode.parentId}
                 className="rounded-full border border-white/[0.12] bg-white/[0.025] px-4 py-2 text-xs text-[#cfccc3] transition-colors hover:border-white/[0.24] hover:bg-white/[0.06] hover:text-[#efede7] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
               >
-                Назад
+                {t.back}
               </button>
 
               <button
@@ -994,7 +1035,7 @@ export default function App() {
                     : 'bg-[#efede7] text-[#0c0d10] hover:bg-[#f8f5ef] active:scale-[0.98]'
                 }`}
               >
-                {copiedFlash ? 'В маниту ✓' : 'В маниту'}
+                {copiedFlash ? t.toManitouDone : t.toManitou}
               </button>
 
               <button
@@ -1002,7 +1043,7 @@ export default function App() {
                 onClick={handleReset}
                 className="rounded-full border border-white/[0.12] bg-white/[0.025] px-4 py-2 text-xs text-[#9c9990] transition-colors hover:border-white/[0.24] hover:bg-white/[0.06] hover:text-[#efede7] cursor-pointer"
               >
-                Сброс
+                {t.reset}
               </button>
             </div>
           </div>
@@ -1019,14 +1060,14 @@ export default function App() {
                     onClick={() => setErrorRawOpen((v) => !v)}
                     className="rounded-full border border-red-300/30 bg-red-400/[0.1] px-2.5 py-0.5 text-[10px] text-red-100 hover:bg-red-400/[0.2] cursor-pointer"
                   >
-                    {errorRawOpen ? 'Скрыть ответ' : 'Показать ответ'}
+                    {errorRawOpen ? t.hideRawResponse : t.showRawResponse}
                   </button>
                 ) : null}
                 <button
                   type="button"
                   onClick={clearError}
                   className="text-red-200/70 hover:text-red-100 cursor-pointer"
-                  aria-label="Скрыть ошибку"
+                  aria-label={t.dismissError}
                 >
                   ✕
                 </button>
@@ -1036,19 +1077,19 @@ export default function App() {
             {errorRaw !== null && errorRawOpen ? (
               <div className="flex flex-col gap-1.5">
                 <pre className="cube-scroll max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-red-300/15 bg-black/45 p-3 font-mono text-[11px] leading-relaxed text-red-100/90 select-text">
-                  {errorRaw.trim() ? errorRaw : '(пустой ответ)'}
+                  {errorRaw.trim() ? errorRaw : t.emptyResponse}
                 </pre>
                 <div className="flex justify-end">
                   <button
                     type="button"
                     onClick={() => {
                       void copyTextToClipboard(errorRaw).then((ok) => {
-                        showNotice(ok ? 'Сырой ответ скопирован.' : 'Не удалось скопировать.');
+                        showNotice(ok ? t.rawCopied : t.copyFailed);
                       });
                     }}
                     className="rounded-full border border-red-300/20 px-2.5 py-0.5 text-[10px] text-red-200/85 hover:bg-red-400/[0.12] cursor-pointer"
                   >
-                    Копировать ответ
+                    {t.copyRawResponse}
                   </button>
                 </div>
               </div>
@@ -1068,6 +1109,7 @@ export default function App() {
       </main>
 
       <HistoryDrawer
+        locale={settings.locale}
         open={historyOpen}
         nodes={nodes}
         currentNodeId={currentNodeId}
@@ -1084,6 +1126,7 @@ export default function App() {
         localError={localError}
         onClose={() => setSettingsOpen(false)}
         onChangeSettings={handleSettingsChange}
+        onRequestLocaleChange={handleRequestLocaleChange}
         onLoadLocal={handleLoadLocal}
         onCancelLocal={handleCancelLocal}
       />

@@ -1,11 +1,15 @@
-import type { ProviderAvailability } from '../core/types';
+import { MESSAGES } from '../core/i18n';
+import type { Locale, ProviderAvailability } from '../core/types';
 
-export async function checkWebGPUAvailability(): Promise<ProviderAvailability> {
+export async function checkWebGPUAvailability(
+  locale: Locale = 'ru'
+): Promise<ProviderAvailability> {
+  const t = MESSAGES[locale];
   if (typeof navigator === 'undefined' || !('gpu' in navigator) || !navigator.gpu) {
     return {
       available: false,
-      reason: 'В этом браузере недоступен WebGPU.',
-      hint: 'Включите «Муляж» для быстрой проверки UX или подключите OpenAI-compatible (Ollama / llama-server / облако).',
+      reason: t.webgpuUnavailableMsg,
+      hint: t.webgpuUnavailableHint,
     };
   }
   try {
@@ -14,16 +18,16 @@ export async function checkWebGPUAvailability(): Promise<ProviderAvailability> {
     if (!adapter) {
       return {
         available: false,
-        reason: 'Не найден совместимый WebGPU-адаптер.',
-        hint: 'Попробуйте современный Chrome/Edge с аппаратным ускорением, либо переключитесь на Муляж / OpenAI-compatible.',
+        reason: t.webgpuNoAdapterMsg,
+        hint: t.webgpuNoAdapterHint,
       };
     }
     return { available: true };
   } catch {
     return {
       available: false,
-      reason: 'Ошибка инициализации WebGPU.',
-      hint: 'Переключитесь на Муляж или OpenAI-compatible.',
+      reason: t.webgpuErrorMsg,
+      hint: t.webgpuErrorHint,
     };
   }
 }

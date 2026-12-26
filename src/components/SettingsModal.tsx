@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { MESSAGES } from '../core/i18n';
 import type {
   AppSettings,
   InitProgress,
+  Locale,
   ProviderAvailability,
   ProviderKind,
   WebLLMModelOption,
@@ -23,16 +25,12 @@ interface SettingsModalProps {
   localError: string | null;
   onClose: () => void;
   onChangeSettings: (next: AppSettings) => void;
+  onRequestLocaleChange: (nextLocale: Locale) => void;
   onLoadLocal: () => void;
   onCancelLocal: () => void;
 }
 
-const PROVIDER_TABS: Array<{ id: ProviderKind; label: string; subtitle: string }> = [
-  { id: 'webllm', label: 'WebLLM', subtitle: 'Локально в WebGPU' },
-  { id: 'chrome-ai', label: 'Gemini Nano', subtitle: 'Встроенный Chrome AI' },
-  { id: 'openai', label: 'OpenAI API', subtitle: 'Ollama / llama-server / облако' },
-  { id: 'mock', label: 'Муляж', subtitle: 'Мгновенная отладка UX' },
-];
+const PROVIDER_ORDER: ProviderKind[] = ['webllm', 'chrome-ai', 'openai', 'mock'];
 
 export function SettingsModal({
   open,
@@ -43,9 +41,11 @@ export function SettingsModal({
   localError,
   onClose,
   onChangeSettings,
+  onRequestLocaleChange,
   onLoadLocal,
   onCancelLocal,
 }: SettingsModalProps) {
+  const t = MESSAGES[settings.locale];
   const [models, setModels] = useState<WebLLMModelOption[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [gpuStatus, setGpuStatus] = useState<ProviderAvailability | null>(null);
@@ -57,10 +57,13 @@ export function SettingsModal({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    void checkWebGPUAvailability().then((res) => {
+    void checkWebGPUAvailability(settings.locale).then((res) => {
       if (!cancelled) setGpuStatus(res);
     });
-    void Promise.all([checkChromeAIAvailability(), getChromeAIStatus()]).then(([avail, raw]) => {
+    void Promise.all([
+      checkChromeAIAvailability(settings.locale),
+      getChromeAIStatus(),
+    ]).then(([avail, raw]) => {
       if (!cancelled) {
         setChromeStatus(avail);
         setChromeRawStatus(raw);
@@ -69,7 +72,7 @@ export function SettingsModal({
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, settings.locale]);
 
   useEffect(() => {
     if (!open || settings.provider !== 'webllm' || models.length > 0) return;
@@ -87,7 +90,6 @@ export function SettingsModal({
     };
   }, [open, settings.provider, models.length]);
 
-  // Close on Escape
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -109,7 +111,7 @@ export function SettingsModal({
   const handleCheckOpenAI = async () => {
     setCheckingApi(true);
     setApiStatus(null);
-    const probe = new OpenAICompatibleProvider(settings.openai);
+    const probe = new OpenAICompatibleProvider(settings.openai, settings.locale);
     try {
       const result = await probe.checkAvailability();
       setApiStatus(result);
@@ -124,7 +126,7 @@ export function SettingsModal({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Настройки движка"
+      aria-label={t.settingsHeading}
     >
       <div
         className="w-full max-w-[520px] rounded-2xl border border-white/[0.12] bg-[#14161b] shadow-[0_32px_90px_rgba(0,0,0,0.7)] overflow-hidden"
@@ -133,15 +135,13 @@ export function SettingsModal({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-4">
           <div>
-            <h2 className="text-sm font-medium tracking-wide text-[#efede7]">Настройки движка</h2>
-            <p className="text-[11px] text-[#7c7970] mt-0.5">
-              Переключение работает мгновенно без перезагрузки
-            </p>
+            <h2 className="text-sm font-medium tracking-wide text-[#efede7]">{t.settingsHeading}</h2>
+            <p className="text-[11px] text-[#7c7970] mt-0.5">{t.settingsSubline}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть настройки"
+            aria-label={t.closeSettings}
             className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] text-[#9c9990] transition-colors hover:bg-white/[0.06] hover:text-[#efede7] cursor-pointer"
           >
             ✕
@@ -149,15 +149,41 @@ export function SettingsModal({
         </div>
 
         <div className="p-6 flex flex-col gap-5 max-h-[80vh] overflow-y-auto">
+          {/* Language selector */}
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] uppercase tracking-[0.14em] text-[#8c8980]">
+              {t.languageLabel}
+            </span>
+            <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#0e1014] p-0.5">
+              {(['ru', 'en'] as const).map((lang) => {
+                const selected = settings.locale === lang;
+                return (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => onRequestLocaleChange(lang)}
+                    className={`rounded-md px-3 py-1 text-[11px] font-medium uppercase tracking-wider transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-white/[0.12] text-[#efede7]'
+                        : 'text-[#8c8980] hover:text-[#dcd9d0]'
+                    }`}
+                  >
+                    {lang}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Provider selector */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl bg-[#0e1014] p-1 border border-white/[0.06]">
-            {PROVIDER_TABS.map((tab) => {
-              const selected = settings.provider === tab.id;
+            {PROVIDER_ORDER.map((id) => {
+              const selected = settings.provider === id;
               return (
                 <button
-                  key={tab.id}
+                  key={id}
                   type="button"
-                  onClick={() => setProvider(tab.id)}
+                  onClick={() => setProvider(id)}
                   className={`rounded-lg px-2 py-2 text-center transition-all cursor-pointer ${
                     selected
                       ? 'bg-white/[0.1] text-[#efede7] shadow-sm'
@@ -165,7 +191,7 @@ export function SettingsModal({
                   }`}
                 >
                   <div className="text-[11px] sm:text-xs font-medium whitespace-nowrap">
-                    {tab.label}
+                    {t.providerTabs[id].label}
                   </div>
                 </button>
               );
@@ -201,18 +227,13 @@ export function SettingsModal({
                       onClick={() => setProvider('mock')}
                       className="rounded-full bg-[#efede7] px-3.5 py-1.5 text-[11px] font-medium text-[#0c0d10] cursor-pointer hover:bg-white"
                     >
-                      Муляж
+                      {t.providerTabs.mock.label}
                     </button>
                   </div>
                 </div>
               ) : null}
 
-              <p className="text-[11px] leading-relaxed text-[#7c7970]">
-                Встроенный Prompt API (<code className="text-[#b9b6ad]">LanguageModel</code>) с
-                локальной моделью Gemini Nano внутри Chrome. Использует{' '}
-                <code className="text-[#b9b6ad]">responseConstraint</code> для JSON Schema и
-                клонирование системной сессии между шагами.
-              </p>
+              <p className="text-[11px] leading-relaxed text-[#7c7970]">{t.nanoHint}</p>
 
               {chromeStatus?.available && chromeStatus.reason ? (
                 <div className="rounded-lg border border-white/[0.08] bg-[#0e1014] px-3 py-2 text-[11px] text-[#b9b6ad]">
@@ -223,7 +244,7 @@ export function SettingsModal({
               {localProgress && localLoading ? (
                 <div className="flex flex-col gap-2 rounded-xl border border-white/[0.08] bg-[#0e1014] p-3">
                   <div className="flex items-center justify-between text-[11px] text-[#b9b6ad]">
-                    <span className="truncate pr-2">{localProgress.text || 'Загрузка…'}</span>
+                    <span className="truncate pr-2">{localProgress.text || t.checking}</span>
                     <span className="font-numeric text-[#d6c39c]">
                       {Math.round(localProgress.progress * 100)}%
                     </span>
@@ -246,14 +267,14 @@ export function SettingsModal({
               <div className="flex items-center justify-between gap-3 pt-1">
                 <span className="text-[11px] text-[#8c8980]">
                   {localReady
-                    ? 'Сессия Gemini Nano готова'
+                    ? t.nanoReady
                     : chromeRawStatus === 'available'
-                      ? 'Модель установлена в Chrome'
+                      ? t.nanoInstalled
                       : chromeRawStatus === 'downloadable'
-                        ? 'Требуется загрузка в Chrome'
+                        ? t.nanoDownloadable
                         : chromeRawStatus === 'downloading'
-                          ? 'Идёт загрузка в Chrome…'
-                          : 'Статус: ' + (chromeRawStatus ?? 'проверка…')}
+                          ? t.nanoDownloading
+                          : t.nanoStatusPrefix + (chromeRawStatus ?? t.nanoChecking)}
                 </span>
                 <div className="flex items-center gap-2">
                   {localLoading ? (
@@ -262,7 +283,7 @@ export function SettingsModal({
                       onClick={onCancelLocal}
                       className="rounded-full border border-white/[0.18] px-4 py-1.5 text-xs text-[#e5e2d9] hover:bg-white/[0.07] cursor-pointer"
                     >
-                      Отменить
+                      {t.cancel}
                     </button>
                   ) : (
                     <button
@@ -272,10 +293,10 @@ export function SettingsModal({
                       className="rounded-full bg-[#efede7] px-4 py-1.5 text-xs font-medium text-[#0c0d10] hover:bg-white disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                     >
                       {localReady
-                        ? 'Перезагрузить'
+                        ? t.nanoReloadBtn
                         : chromeRawStatus === 'downloadable'
-                          ? 'Скачать в Chrome'
-                          : 'Подготовить'}
+                          ? t.nanoDownloadBtn
+                          : t.nanoPrepareBtn}
                     </button>
                   )}
                 </div>
@@ -298,14 +319,14 @@ export function SettingsModal({
                       onClick={() => setProvider('mock')}
                       className="rounded-full bg-[#efede7] px-3.5 py-1.5 text-[11px] font-medium text-[#0c0d10] cursor-pointer hover:bg-white"
                     >
-                      Включить Муляж
+                      {t.enableMock}
                     </button>
                     <button
                       type="button"
                       onClick={() => setProvider('openai')}
                       className="rounded-full border border-white/[0.18] px-3.5 py-1.5 text-[11px] text-[#e5e2d9] cursor-pointer hover:bg-white/[0.06]"
                     >
-                      OpenAI-compatible
+                      OpenAI API
                     </button>
                   </div>
                 </div>
@@ -313,7 +334,7 @@ export function SettingsModal({
 
               <label className="flex flex-col gap-1.5">
                 <span className="text-[11px] uppercase tracking-[0.16em] text-[#8c8980]">
-                  Модель (prebuiltAppConfig, q4f16_1)
+                  {t.webllmModelLabel}
                 </span>
                 <select
                   value={activeModelId}
@@ -327,29 +348,23 @@ export function SettingsModal({
                   className="rounded-lg border border-white/[0.12] bg-[#0e1014] px-3 py-2 text-xs text-[#efede7] focus:border-[#d6c39c]/50 focus:outline-none disabled:opacity-50"
                 >
                   {modelsLoading && models.length === 0 ? (
-                    <option value="">Загрузка списка моделей…</option>
+                    <option value="">{t.webllmLoadingList}</option>
                   ) : null}
                   {models.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.label} ({m.sizeTag}
-                      {m.vramMB ? `, ~${Math.round(m.vramMB)} МБ VRAM` : ''})
+                      {m.vramMB ? `, ~${Math.round(m.vramMB)} MB VRAM` : ''})
                     </option>
                   ))}
                 </select>
               </label>
 
-              <p className="text-[11px] leading-relaxed text-[#7c7970]">
-                Инференс идёт строго в Web Worker (
-                <code className="text-[#b9b6ad]">context_window_size: 2048</code>,{' '}
-                <code className="text-[#b9b6ad]">max_tokens: 700</code>,{' '}
-                <code className="text-[#b9b6ad]">temperature: 0.8</code>). Веса скачиваются один раз в
-                кэш браузера.
-              </p>
+              <p className="text-[11px] leading-relaxed text-[#7c7970]">{t.webllmHint}</p>
 
               {localProgress && localLoading ? (
                 <div className="flex flex-col gap-2 rounded-xl border border-white/[0.08] bg-[#0e1014] p-3">
                   <div className="flex items-center justify-between text-[11px] text-[#b9b6ad]">
-                    <span className="truncate pr-2">{localProgress.text || 'Загрузка…'}</span>
+                    <span className="truncate pr-2">{localProgress.text || t.checking}</span>
                     <span className="font-numeric text-[#d6c39c]">
                       {Math.round(localProgress.progress * 100)}%
                     </span>
@@ -371,7 +386,7 @@ export function SettingsModal({
 
               <div className="flex items-center justify-between gap-3 pt-1">
                 <span className="text-[11px] text-[#8c8980]">
-                  {localReady ? 'Модель загружена в память' : 'Модель ещё не загружена'}
+                  {localReady ? t.webllmLoaded : t.webllmNotLoaded}
                 </span>
                 <div className="flex items-center gap-2">
                   {localLoading ? (
@@ -380,7 +395,7 @@ export function SettingsModal({
                       onClick={onCancelLocal}
                       className="rounded-full border border-white/[0.18] px-4 py-1.5 text-xs text-[#e5e2d9] hover:bg-white/[0.07] cursor-pointer"
                     >
-                      Отменить
+                      {t.cancel}
                     </button>
                   ) : (
                     <button
@@ -389,7 +404,7 @@ export function SettingsModal({
                       onClick={onLoadLocal}
                       className="rounded-full bg-[#efede7] px-4 py-1.5 text-xs font-medium text-[#0c0d10] hover:bg-white disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                     >
-                      {localReady ? 'Перезагрузить' : 'Загрузить модель'}
+                      {localReady ? t.webllmReload : t.webllmLoad}
                     </button>
                   )}
                 </div>
@@ -402,9 +417,7 @@ export function SettingsModal({
             <div className="flex flex-col gap-3.5">
               {import.meta.env.DEV ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d6c39c]/25 bg-[#d6c39c]/[0.06] px-3.5 py-2.5">
-                  <span className="text-[11px] text-[#e6d5b2]">
-                    Dev-режим: доступен локальный прокси к <code className="text-[#f7e9c7]">agy</code>
-                  </span>
+                  <span className="text-[11px] text-[#e6d5b2]">{t.openaiDevProxyHint}</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -420,14 +433,14 @@ export function SettingsModal({
                     }}
                     className="rounded-full border border-[#d6c39c]/40 bg-[#d6c39c]/[0.14] px-3 py-1 text-[11px] font-medium text-[#f7e9c7] hover:bg-[#d6c39c]/[0.24] cursor-pointer"
                   >
-                    Подставить agy
+                    {t.openaiDevProxyButton}
                   </button>
                 </div>
               ) : null}
 
               <label className="flex flex-col gap-1.5">
                 <span className="text-[11px] uppercase tracking-[0.16em] text-[#8c8980]">
-                  Base URL
+                  {t.openaiBaseUrl}
                 </span>
                 <input
                   type="url"
@@ -445,7 +458,7 @@ export function SettingsModal({
 
               <label className="flex flex-col gap-1.5">
                 <span className="text-[11px] uppercase tracking-[0.16em] text-[#8c8980]">
-                  Модель
+                  {t.openaiModel}
                 </span>
                 <input
                   type="text"
@@ -463,7 +476,7 @@ export function SettingsModal({
 
               <label className="flex flex-col gap-1.5">
                 <span className="text-[11px] uppercase tracking-[0.16em] text-[#8c8980]">
-                  API Key (опционально для локальных серверов)
+                  {t.openaiApiKey}
                 </span>
                 <input
                   type="password"
@@ -478,10 +491,7 @@ export function SettingsModal({
                   autoComplete="off"
                   className="rounded-lg border border-white/[0.12] bg-[#0e1014] px-3 py-2 text-xs text-[#efede7] placeholder:text-[#57554f] focus:border-[#d6c39c]/50 focus:outline-none"
                 />
-                <span className="text-[10px] text-[#7c7970]">
-                  Ключ хранится только локально в <code className="text-[#a8a59c]">localStorage</code>{' '}
-                  вашего браузера и никуда кроме указанного Base URL не отправляется.
-                </span>
+                <span className="text-[10px] text-[#7c7970]">{t.openaiKeyWarning}</span>
               </label>
 
               {apiStatus ? (
@@ -493,13 +503,11 @@ export function SettingsModal({
                   }`}
                 >
                   {apiStatus.available ? (
-                    'Соединение установлено — эндпоинт доступен.'
+                    t.openaiOk
                   ) : (
                     <>
                       <div>{apiStatus.reason}</div>
-                      {apiStatus.hint ? (
-                        <div className="mt-1 opacity-80">{apiStatus.hint}</div>
-                      ) : null}
+                      {apiStatus.hint ? <div className="mt-1 opacity-80">{apiStatus.hint}</div> : null}
                     </>
                   )}
                 </div>
@@ -507,8 +515,7 @@ export function SettingsModal({
 
               <div className="flex items-center justify-between gap-2 pt-1">
                 <span className="text-[10px] text-[#68665f]">
-                  Fallback: <code>json_schema</code> → <code>json_object</code> → без{' '}
-                  <code>response_format</code>
+                  Fallback: <code>json_schema</code> → <code>json_object</code> → plain
                 </span>
                 <button
                   type="button"
@@ -516,32 +523,28 @@ export function SettingsModal({
                   onClick={handleCheckOpenAI}
                   className="rounded-full border border-white/[0.18] bg-white/[0.04] px-4 py-1.5 text-xs text-[#efede7] transition-colors hover:bg-white/[0.08] disabled:opacity-45 cursor-pointer"
                 >
-                  {checkingApi ? 'Проверка…' : 'Проверить'}
+                  {checkingApi ? t.openaiChecking : t.openaiCheck}
                 </button>
               </div>
             </div>
           )}
 
-          {/* Mock Panel */}
+          {/* Mock / Dummy Panel */}
           {settings.provider === 'mock' && (
             <div className="rounded-xl border border-white/[0.08] bg-[#0e1014] p-4 flex flex-col gap-2">
-              <div className="text-xs font-medium text-[#efede7]">Режим «Муляж» активен</div>
-              <p className="text-[11px] leading-relaxed text-[#8c8980]">
-                Мгновенные локальные трансформации на русском языке с несколькими шагами глубины,
-                разными синтаксическими углами и сменой смысловых осей — без GPU, сети и API-ключей.
-              </p>
+              <div className="text-xs font-medium text-[#efede7]">{t.mockActiveTitle}</div>
+              <p className="text-[11px] leading-relaxed text-[#8c8980]">{t.mockActiveBody}</p>
             </div>
           )}
         </div>
 
-        {/* Footer */}
         <div className="flex justify-end border-t border-white/[0.08] px-6 py-3.5 bg-[#101216]">
           <button
             type="button"
             onClick={onClose}
             className="rounded-full bg-[#efede7] px-5 py-1.5 text-xs font-medium text-[#0c0d10] hover:bg-white cursor-pointer"
           >
-            Готово
+            {t.done}
           </button>
         </div>
       </div>

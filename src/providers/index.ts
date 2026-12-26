@@ -5,6 +5,7 @@ import type {
   GenerateNextFaceResult,
   InitProgress,
   LLMProvider,
+  Locale,
   ProviderAvailability,
   ShiftAxisParams,
   ShiftAxisResult,
@@ -22,16 +23,19 @@ class LazyWebLLMProvider implements LLMProvider {
   readonly kind = 'webllm' as const;
   private inner: LLMProvider | null = null;
 
-  constructor(private readonly modelId: string) {}
+  constructor(
+    private readonly modelId: string,
+    private readonly locale: Locale
+  ) {}
 
   async checkAvailability(): Promise<ProviderAvailability> {
-    return checkWebGPUAvailability();
+    return checkWebGPUAvailability(this.locale);
   }
 
   private async ensureInner(): Promise<LLMProvider> {
     if (!this.inner) {
       const mod = await import('./webllm');
-      this.inner = new mod.WebLLMProvider(this.modelId);
+      this.inner = new mod.WebLLMProvider(this.modelId, this.locale);
     }
     return this.inner;
   }
@@ -71,12 +75,12 @@ class LazyWebLLMProvider implements LLMProvider {
 export function createProvider(settings: AppSettings): LLMProvider {
   switch (settings.provider) {
     case 'mock':
-      return new MockProvider();
+      return new MockProvider(settings.locale);
     case 'chrome-ai':
-      return new ChromeAIProvider();
+      return new ChromeAIProvider(settings.locale);
     case 'openai':
-      return new OpenAICompatibleProvider(settings.openai);
+      return new OpenAICompatibleProvider(settings.openai, settings.locale);
     case 'webllm':
-      return new LazyWebLLMProvider(settings.webllm.modelId);
+      return new LazyWebLLMProvider(settings.webllm.modelId, settings.locale);
   }
 }

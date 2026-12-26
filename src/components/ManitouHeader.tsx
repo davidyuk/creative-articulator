@@ -1,7 +1,10 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import type { ProviderKind } from '../core/types';
+import { MESSAGES } from '../core/i18n';
+import type { Locale, ProviderKind } from '../core/types';
 
 interface ManitouHeaderProps {
+  locale: Locale;
+  onChangeLocale: (next: Locale) => void;
   score: number;
   lastDurationMs: number;
   lastTokens: number;
@@ -155,14 +158,22 @@ function normalizedFill(value: number): number {
  * Column I — Generation time readout (ms):
  * alabaster sans figures flanked by a tiny 5-tick vertical ruler scale.
  */
-function LatencyColumn({ valueMs, bumpTick }: { valueMs: number; bumpTick: number }) {
+function LatencyColumn({
+  valueMs,
+  bumpTick,
+  tooltip,
+}: {
+  valueMs: number;
+  bumpTick: number;
+  tooltip: string;
+}) {
   const { display, bumping } = useAnimatedValue(valueMs, bumpTick);
   const fill = valueMs <= 0 ? 0 : Math.max(0.16, Math.min(1, valueMs / 6000));
   const activeTicks = Math.round(fill * 5);
 
   return (
     <div
-      title="Время последней генерации (мс)"
+      title={tooltip}
       className="relative flex items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-2.5 sm:px-3 py-1.5 min-w-[72px] sm:min-w-[88px]"
     >
       {/* Tiny vertical ruler ticks (bottom to top) */}
@@ -261,7 +272,15 @@ function GoldDrumColumn({ value, bumpTick }: { value: number; bumpTick: number }
  * Column III — Token usage readout (silver-slate mono):
  * monospace tabular figures framed by micro corner brackets over stepped pulse bars.
  */
-function TokensColumn({ tokens, bumpTick }: { tokens: number; bumpTick: number }) {
+function TokensColumn({
+  tokens,
+  bumpTick,
+  tooltip,
+}: {
+  tokens: number;
+  bumpTick: number;
+  tooltip: string;
+}) {
   const { display, bumping } = useAnimatedValue(tokens, bumpTick);
   const fill =
     tokens <= 0 ? 0 : Math.max(0.18, Math.min(1, Math.log10(Math.max(10, tokens)) / 4.4));
@@ -270,7 +289,7 @@ function TokensColumn({ tokens, bumpTick }: { tokens: number; bumpTick: number }
 
   return (
     <div
-      title="Токенов в последнем запросе"
+      title={tooltip}
       className="relative flex flex-col items-center justify-center px-3 sm:px-3.5 py-1.5 min-w-[74px] sm:min-w-[90px] bg-[#131720]/55 rounded-md"
     >
       {/* Corner reticle ticks */}
@@ -327,14 +346,9 @@ function TokensColumn({ tokens, bumpTick }: { tokens: number; bumpTick: number }
   );
 }
 
-const PROVIDER_BADGE: Record<ProviderKind, string> = {
-  webllm: 'WebLLM',
-  'chrome-ai': 'Nano',
-  openai: 'API',
-  mock: 'Муляж',
-};
-
 export function ManitouHeader({
+  locale,
+  onChangeLocale,
   score,
   lastDurationMs,
   lastTokens,
@@ -350,6 +364,9 @@ export function ManitouHeader({
   isLoading = false,
   estimatedMs = 3500,
 }: ManitouHeaderProps) {
+  const t = MESSAGES[locale];
+  const nextLocale: Locale = locale === 'ru' ? 'en' : 'ru';
+
   return (
     <header className="relative w-full px-4 sm:px-8 pt-3.5 pb-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-2.5 gap-x-3 border-b border-white/[0.06]">
       <a
@@ -358,14 +375,14 @@ export function ManitouHeader({
           e.preventDefault();
           onBrandClick?.();
         }}
-        title="На начало"
+        title={t.homeTooltip}
         className={`font-literary text-base sm:text-lg tracking-[0.04em] transition-colors shrink-0 ${
           showResetBrand
             ? 'text-[#dcd8ce] hover:text-[#f6e8c8]'
             : 'text-[#e5e1d7] hover:text-[#f6e8c8]'
         }`}
       >
-        Креативный доводчик
+        {t.appTitle}
       </a>
 
       {/* Three distinct minimalist instruments: latency (ms), Manitou score, tokens */}
@@ -374,11 +391,11 @@ export function ManitouHeader({
         className={`order-3 w-full sm:order-none sm:w-auto flex items-center justify-center gap-2 sm:gap-4 rounded-2xl px-2 py-0.5 transition-shadow ${
           receiving ? 'manitou-receive-glow' : ''
         }`}
-        aria-label={`Время генерации: ${lastDurationMs} мс, Маниту: ${score}, Токены: ${lastTokens}`}
+        aria-label={`${lastDurationMs} ms, ${score}, ${lastTokens} tok`}
       >
-        <LatencyColumn valueMs={lastDurationMs} bumpTick={boostSignal} />
+        <LatencyColumn valueMs={lastDurationMs} bumpTick={boostSignal} tooltip={t.latencyTooltip} />
         <GoldDrumColumn value={score} bumpTick={boostSignal} />
-        <TokensColumn tokens={lastTokens} bumpTick={boostSignal} />
+        <TokensColumn tokens={lastTokens} bumpTick={boostSignal} tooltip={t.tokensTooltip} />
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
@@ -387,7 +404,7 @@ export function ManitouHeader({
             type="button"
             onClick={onOpenHistory}
             className="flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 text-[11px] text-[#b9b6ad] transition-colors hover:border-white/[0.2] hover:bg-white/[0.06] hover:text-[#efede7] cursor-pointer"
-            title="История состояний"
+            title={t.historyTitle}
           >
             <svg
               className="h-3.5 w-3.5 opacity-80"
@@ -403,19 +420,28 @@ export function ManitouHeader({
               <path d="M3 3v5h5" />
               <path d="M12 7v5l3 2" />
             </svg>
-            <span className="hidden sm:inline">История</span>
+            <span className="hidden sm:inline">{t.history}</span>
             <span className="font-numeric text-[#d6c39c]">{historyCount}</span>
           </button>
         ) : null}
 
         <button
           type="button"
+          onClick={() => onChangeLocale(nextLocale)}
+          className="rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium tracking-wider text-[#b9b6ad] transition-colors hover:border-white/[0.2] hover:bg-white/[0.06] hover:text-[#efede7] cursor-pointer"
+          title={t.languageLabel}
+        >
+          {locale.toUpperCase()}
+        </button>
+
+        <button
+          type="button"
           onClick={onOpenSettings}
           className="flex items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 text-[11px] text-[#b9b6ad] transition-colors hover:border-white/[0.2] hover:bg-white/[0.06] hover:text-[#efede7] cursor-pointer"
-          title="Настройки движка"
+          title={t.settingsTitle}
         >
           <span className="h-1.5 w-1.5 rounded-full bg-[#d6c39c]/80" />
-          <span className="hidden sm:inline">{PROVIDER_BADGE[provider]}</span>
+          <span className="hidden sm:inline">{t.providerBadges[provider]}</span>
           <svg
             className="h-3.5 w-3.5 opacity-80"
             viewBox="0 0 24 24"

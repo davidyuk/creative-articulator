@@ -1,4 +1,5 @@
-import { INITIAL_AXES } from '../core/constants';
+import { getInitialAxes } from '../core/constants';
+import { MESSAGES } from '../core/i18n';
 import {
   ParseError,
   parseInitResponse,
@@ -9,10 +10,10 @@ import {
   buildInitUserPrompt,
   buildShiftUserPrompt,
   buildVariantUserPrompt,
+  getRetryJsonReminder,
+  getSystemPrompt,
   INIT_RESPONSE_FORMAT,
-  RETRY_JSON_REMINDER,
   SHIFT_RESPONSE_FORMAT,
-  SYSTEM_PROMPT,
   VARIANT_RESPONSE_FORMAT,
 } from '../core/prompt';
 import { resolveScore } from '../core/scoring';
@@ -22,6 +23,7 @@ import type {
   GenerateNextFaceResult,
   InitProgress,
   LLMProvider,
+  Locale,
   OpenAISettings,
   ProviderAvailability,
   ShiftAxisParams,
@@ -45,17 +47,15 @@ function isLocalUrl(url: string): boolean {
   }
 }
 
-export function formatNetworkError(err: unknown, baseUrl: string): string {
+export function formatNetworkError(err: unknown, baseUrl: string, locale: Locale = 'ru'): string {
+  const t = MESSAGES[locale];
   if (err instanceof TypeError && /failed to fetch|load failed|networkerror/i.test(err.message)) {
     if (isLocalUrl(baseUrl)) {
-      return (
-        'Не удалось подключиться к локальному серверу (возможна блокировка CORS). ' +
-        'Для Ollama запустите с OLLAMA_ORIGINS=* ; для llama-server включите CORS (--props / прокси с заголовками Access-Control-Allow-Origin).'
-      );
+      return t.corsLocalHint;
     }
-    return `Сетевая ошибка при обращении к ${baseUrl}. Проверьте URL и настройки CORS на сервере.`;
+    return t.openaiNetworkError(baseUrl);
   }
-  return err instanceof Error ? err.message : 'Неизвестная ошибка сети';
+  return err instanceof Error ? err.message : t.openaiUnknownNetworkError;
 }
 
 interface ChatCompletionResponse {
@@ -86,7 +86,10 @@ export class OpenAICompatibleProvider implements LLMProvider {
   readonly kind = 'openai' as const;
   private formatMode: ResponseFormatMode = 'json_schema';
 
-  constructor(private readonly settings: OpenAISettings) {}
+  constructor(
+    private readonly settings: OpenAISettings,
+    private readonly locale: Locale = 'ru'
+  ) {}
 
   private get baseUrl(): string {
     return normalizeBaseUrl(this.settings.baseUrl);
@@ -104,11 +107,12 @@ export class OpenAICompatibleProvider implements LLMProvider {
   }
 
   async checkAvailability(): Promise<ProviderAvailability> {
+    const t = MESSAGES[this.locale];
     if (!this.baseUrl) {
-      return { available: false, reason: 'Не указан baseUrl.' };
+      return { available: false, reason: t.errNoBaseUrl };
     }
     if (!this.settings.model.trim()) {
-      return { available: false, reason: 'Не указано имя модели.' };
+      return { available: false, reason: t.errNoModel };
     }
 
     try {
@@ -120,24 +124,22 @@ export class OpenAICompatibleProvider implements LLMProvider {
         const text = await response.text().catch(() => '');
         return {
           available: false,
-          reason: `Сервер ответил HTTP ${response.status}${text ? `: ${text.slice(0, 140)}` : ''}`,
+          reason: t.openaiServerHttp(response.status, text ? text.slice(0, 140) : ''),
         };
       }
       return { available: true };
     } catch (err) {
-      const message = formatNetworkError(err, this.baseUrl);
+      const message = formatNetworkError(err, this.baseUrl, this.locale);
       return {
         available: false,
         reason: message,
-        hint: isLocalUrl(this.baseUrl)
-          ? 'Ollama: OLLAMA_ORIGINS=* ollama serve · llama-server: проверьте CORS'
-          : undefined,
+        hint: isLocalUrl(this.baseUrl) ? t.openaiCorsHintShort : undefined,
       };
     }
   }
 
   async init(onProgress?: (progress: InitProgress) => void): Promise<void> {
-    onProgress?.({ progress: 1, text: `Подключено к ${this.settings.model}` });
+    onProgress?.({ progress: 1, text: MESSAGES[this.locale].openaiConnected(this.settings.model) });
   }
 
   private async callChat(
@@ -146,8 +148,9 @@ export class OpenAICompatibleProvider implements LLMProvider {
     signal?: AbortSignal,
     extraReminder?: string
   ): Promise<CallChatResult> {
+    const systemPrompt = getSystemPrompt(this.locale);
     const messages: Array<{ role: 'system' | 'user'; content: string }> = [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: systemPrompt },
       {
         role: 'user',
         content: extraReminder ? `${userPrompt}\n\n${extraReminder}` : userPrompt,
@@ -192,7 +195,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
         });
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') throw err;
-        throw new Error(formatNetworkError(err, this.baseUrl));
+        throw new Error(formatNetworkError(err, this.baseUrl, this.locale));
       }
 
       if (response.status === 400 && fmt !== 'none') {
@@ -210,7 +213,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
       const data = (await response.json()) as ChatCompletionResponse;
       const content = data.choices?.[0]?.message?.content;
       if (typeof content !== 'string' || !content.trim()) {
-        throw new ParseError('Пустой ответ модели', JSON.stringify(data));
+        throw new ParseError(MESSAGES[this.locale].openaiEmptyResponse, JSON.stringify(data));
       }
 
       const reportedTokens =
@@ -220,17 +223,17 @@ export class OpenAICompatibleProvider implements LLMProvider {
       const tokens =
         reportedTokens > 0
           ? Math.round(reportedTokens)
-          : Math.max(1, Math.round((SYSTEM_PROMPT.length + userPrompt.length + content.length) / 3.6));
+          : Math.max(1, Math.round((systemPrompt.length + userPrompt.length + content.length) / 3.6));
 
       this.formatMode = fmt;
       return { content, tokens };
     }
 
-    throw lastError ?? new Error('Не удалось получить ответ от OpenAI-compatible сервера');
+    throw lastError ?? new Error(MESSAGES[this.locale].openaiNoResponse);
   }
 
   async generateInitial(seedText: string, signal?: AbortSignal): Promise<GenerateInitialResult> {
-    const prompt = buildInitUserPrompt(seedText);
+    const prompt = buildInitUserPrompt(seedText, this.locale);
 
     let lastParseError: ParseError | null = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -238,14 +241,14 @@ export class OpenAICompatibleProvider implements LLMProvider {
         prompt,
         'init',
         signal,
-        attempt === 1 ? RETRY_JSON_REMINDER : undefined
+        attempt === 1 ? getRetryJsonReminder(this.locale) : undefined
       );
       try {
-        const parsed = parseInitResponse(raw);
+        const parsed = parseInitResponse(raw, this.locale);
         const score = resolveScore(parsed.score, seedText, [parsed.face], 0);
         return {
           face: parsed.face,
-          axes: INITIAL_AXES.map((a) => ({ ...a })),
+          axes: getInitialAxes(this.locale),
           score,
           tokens,
           warning: parsed.note,
@@ -258,14 +261,14 @@ export class OpenAICompatibleProvider implements LLMProvider {
         throw err;
       }
     }
-    throw lastParseError ?? new Error('Не удалось распарсить ответ модели');
+    throw lastParseError ?? new Error(MESSAGES[this.locale].openaiParseFailed);
   }
 
   async generateNextFace(
     params: GenerateNextFaceParams,
     signal?: AbortSignal
   ): Promise<GenerateNextFaceResult> {
-    const prompt = buildVariantUserPrompt(params);
+    const prompt = buildVariantUserPrompt(params, this.locale);
 
     let lastParseError: ParseError | null = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -273,10 +276,10 @@ export class OpenAICompatibleProvider implements LLMProvider {
         prompt,
         'variant',
         signal,
-        attempt === 1 ? RETRY_JSON_REMINDER : undefined
+        attempt === 1 ? getRetryJsonReminder(this.locale) : undefined
       );
       try {
-        const parsed = parseVariantResponse(raw, params.existingFaces);
+        const parsed = parseVariantResponse(raw, params.existingFaces, this.locale);
         const score = resolveScore(
           parsed.score,
           params.seedText,
@@ -298,11 +301,11 @@ export class OpenAICompatibleProvider implements LLMProvider {
         throw err;
       }
     }
-    throw lastParseError ?? new Error('Не удалось распарсить ответ модели');
+    throw lastParseError ?? new Error(MESSAGES[this.locale].openaiParseFailed);
   }
 
   async shiftAxis(params: ShiftAxisParams, signal?: AbortSignal): Promise<ShiftAxisResult> {
-    const prompt = buildShiftUserPrompt(params);
+    const prompt = buildShiftUserPrompt(params, this.locale);
 
     let lastParseError: ParseError | null = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -310,10 +313,10 @@ export class OpenAICompatibleProvider implements LLMProvider {
         prompt,
         'shift',
         signal,
-        attempt === 1 ? RETRY_JSON_REMINDER : undefined
+        attempt === 1 ? getRetryJsonReminder(this.locale) : undefined
       );
       try {
-        const parsed = parseShiftResponse(raw, params.chosenAxis);
+        const parsed = parseShiftResponse(raw, params.chosenAxis, this.locale);
         const score = resolveScore(
           parsed.score,
           params.seedText,
@@ -336,7 +339,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
         throw err;
       }
     }
-    throw lastParseError ?? new Error('Не удалось распарсить ответ модели');
+    throw lastParseError ?? new Error(MESSAGES[this.locale].openaiParseFailed);
   }
 
   dispose(): void {
